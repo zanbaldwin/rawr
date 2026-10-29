@@ -93,7 +93,6 @@ impl EpubRenderer {
         builder.metadata("title", &meta.title).or_raise(|| ErrorKind::EpubGeneration)?;
         // TODO: Is lang a required piece of epub metadata? Can we omit it if iso_code is none?
         builder.metadata("lang", meta.language.iso_code.unwrap_or("en")).or_raise(|| ErrorKind::EpubGeneration)?;
-        builder.metadata("generator", APP_NAME).or_raise(|| ErrorKind::EpubGeneration)?;
         for author in &meta.authors {
             builder.metadata("author", author.to_string()).or_raise(|| ErrorKind::EpubGeneration)?;
         }

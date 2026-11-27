@@ -108,7 +108,7 @@ rawr-app = { workspace = true }
 rawr-cache = { workspace = true, features = ["stats"] }
 rawr-compress = { workspace = true, features = ["cli"] }
 rawr-config = { workspace = true }
-rawr-extract = { workspace = true }
+rawr-extract = { workspace = true, features = ["chapters"] }
 rawr-library = { workspace = true }
 rawr-output = { workspace = true, features = ["progress", "confirm"] }
 rawr-reads = { workspace = true }

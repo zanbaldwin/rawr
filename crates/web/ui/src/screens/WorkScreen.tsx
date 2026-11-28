@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ReadControls } from "../components/ReadControls";
 import type { ReadSummary } from "../data/reads";
 import { formatBytes, formatChapters, formatDay, formatNumber, formatWords } from "../format";
@@ -152,9 +152,10 @@ export function WorkScreen({ library, id }: Props) {
       {summary !== null && summary !== undefined && (
         <section className="work-summary">
           <h2>Summary</h2>
-          {/* Raw Markdown displayed as text — rendering unescaped HTML from
-              fic metadata is not on the table. */}
-          <p className="prewrap">{summary}</p>
+          {/* The server stores summaries as XHTML restricted to AO3's own
+              allowlist (rawr-xhtml): no scripts, event handlers, styles or
+              non-HTML namespaces, and only http(s)/ftp/mailto/relative links. */}
+          <SummaryHtml html={summary} />
         </section>
       )}
 
@@ -239,4 +240,16 @@ function spans(csr: { offsets: Uint32Array; values: Uint32Array }, row: number):
     out.push(csr.values[cursor]!);
   }
   return out;
+}
+
+/** Summary XHTML, with every link opening outside the app. */
+function SummaryHtml({ html }: { html: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    for (const link of ref.current?.querySelectorAll("a[href]") ?? []) {
+      link.setAttribute("target", "_blank");
+      link.setAttribute("rel", "noopener noreferrer");
+    }
+  }, [html]);
+  return <div ref={ref} className="summary-html" dangerouslySetInnerHTML={{ __html: html }} />;
 }

@@ -474,8 +474,7 @@ main {
   overflow-wrap: anywhere;
 }
 
-.prewrap {
-  white-space: pre-wrap;
+.summary-html {
   overflow-wrap: anywhere;
 }
 

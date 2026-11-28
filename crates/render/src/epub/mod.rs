@@ -30,7 +30,7 @@ use crate::error::{ErrorKind, Result};
 use crate::style::StyleConfig;
 use exn::ResultExt;
 use package::{Item, Package};
-use rawr_extract::models::{ChapterContent, Metadata, TagKind};
+use rawr_extract::models::{ChapterContent, Metadata};
 use std::collections::HashSet;
 use std::io::Write;
 use std::path::PathBuf;
@@ -39,8 +39,6 @@ use tracing::debug;
 
 pub const APP_NAME: &str = "rawr";
 const PUBLISHER: &str = "Archive of Our Own";
-/// Relationship tags promoted to `dc:subject` alongside the fandoms.
-const SUBJECT_RELATIONSHIPS: usize = 3;
 
 /// Input for EPUB generation: metadata and chapter content.
 pub struct EpubInput {
@@ -133,8 +131,8 @@ fn iso_date(date: Date) -> String {
 
 /// Render the children of the OPF `<metadata>` element.
 ///
-/// Fandoms and the first few relationships become `dc:subject` (Book
-/// Orbit's genres); all other tags go to `bookorbit:tags`.
+/// Fandoms become `dc:subject` (Book Orbit's genres); all AO3 tags
+/// (relationships, characters and freeform) go to `bookorbit:tags`.
 fn opf_metadata(meta: &Metadata) -> String {
     let url = xml_escape(&work_url(meta));
     let mut opf = format!("<dc:identifier id=\"pub-id\">{url}</dc:identifier>\n<dc:source>{url}</dc:source>\n");
@@ -181,21 +179,16 @@ fn opf_metadata(meta: &Metadata) -> String {
     opf
 }
 
-/// Split fandoms and tags into `dc:subject` values and Book Orbit tags, in
-/// AO3 order. Each name appears once, in the first list it qualifies for.
+/// Split fandoms and tags into `dc:subject` values (fandoms) and Book Orbit
+/// tags (all AO3 tags), in AO3 order. Each name appears once, in the first
+/// list it qualifies for.
 fn subjects_and_tags(meta: &Metadata) -> (Vec<&str>, Vec<&str>) {
     let mut seen = HashSet::new();
     let mut subjects = Vec::new();
     let mut tags = Vec::new();
-    let relationships = meta.tags.iter().filter(|tag| tag.kind == TagKind::Relationship);
-    let promoted = meta
-        .fandoms
-        .iter()
-        .map(|fandom| fandom.name.as_str())
-        .chain(relationships.take(SUBJECT_RELATIONSHIPS).map(|tag| tag.name.as_str()));
-    for name in promoted {
-        if seen.insert(name) {
-            subjects.push(name);
+    for fandom in &meta.fandoms {
+        if seen.insert(fandom.name.as_str()) {
+            subjects.push(fandom.name.as_str());
         }
     }
     for tag in &meta.tags {
@@ -306,7 +299,9 @@ fn xml_escape(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rawr_extract::models::{Author, ChapterCount, Fandom, Language, Metadata, Rating, SeriesPosition, Tag};
+    use rawr_extract::models::{
+        Author, ChapterCount, Fandom, Language, Metadata, Rating, SeriesPosition, Tag, TagKind,
+    };
     use std::str::FromStr;
     use time::{Date, Month};
 
@@ -510,26 +505,24 @@ mod tests {
         Tag { name: name.to_string(), kind }
     }
 
-    fn relationships(count: usize) -> Vec<Tag> {
-        (1..=count).map(|n| tag(&format!("A/B{n}"), TagKind::Relationship)).collect()
-    }
-
-    #[rstest::rstest]
-    #[case(0, &["Testing"], &["Kate", "Fluff"])]
-    #[case(3, &["Testing", "A/B1", "A/B2", "A/B3"], &["Kate", "Fluff"])]
-    #[case(5, &["Testing", "A/B1", "A/B2", "A/B3"], &["A/B4", "A/B5", "Kate", "Fluff"])]
-    fn subjects_take_fandoms_and_first_three_relationships(
-        #[case] count: usize,
-        #[case] subjects: &[&str],
-        #[case] tags: &[&str],
-    ) {
-        let mut all = relationships(count);
-        all.push(tag("Kate", TagKind::Character));
-        all.push(tag("Fluff", TagKind::Freeform));
-        let meta = Metadata { tags: all, ..meta() };
-        let (actual_subjects, actual_tags) = subjects_and_tags(&meta);
-        assert_eq!(actual_subjects, subjects);
-        assert_eq!(actual_tags, tags);
+    #[test]
+    fn subjects_are_fandoms_and_all_tags_are_tags() {
+        let meta = Metadata {
+            fandoms: vec![
+                Fandom { name: "Testing".to_string() },
+                Fandom { name: "Other".to_string() },
+            ],
+            tags: vec![
+                tag("A/B", TagKind::Relationship),
+                tag("C & D", TagKind::Relationship),
+                tag("Kate", TagKind::Character),
+                tag("Fluff", TagKind::Freeform),
+            ],
+            ..meta()
+        };
+        let (subjects, tags) = subjects_and_tags(&meta);
+        assert_eq!(subjects, ["Testing", "Other"]);
+        assert_eq!(tags, ["A/B", "C & D", "Kate", "Fluff"]);
     }
 
     #[test]
@@ -545,8 +538,8 @@ mod tests {
             ..meta()
         };
         let (subjects, tags) = subjects_and_tags(&meta);
-        assert_eq!(subjects, ["Testing", "A/B"]);
-        assert_eq!(tags, ["Kate"]);
+        assert_eq!(subjects, ["Testing"]);
+        assert_eq!(tags, ["A/B", "Kate"]);
     }
 
     #[test]

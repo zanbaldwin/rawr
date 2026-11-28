@@ -1,8 +1,8 @@
 //! EPUB generation from AO3 HTML content.
 //!
-//! Converts extracted chapter content and metadata into a valid EPUB 2.0.1
-//! archive (the most broadly compatible flavour across e-readers) with a
-//! title page and automatic TOC generation. Requires the `epub` feature flag.
+//! Converts extracted chapter content and metadata into an EPUB 3 archive
+//! with a title page and automatic TOC generation. An NCX is included for
+//! EPUB 2 reading systems. Requires the `epub` feature flag.
 //!
 //! # Usage
 //!
@@ -24,13 +24,16 @@
 //! # }
 //! ```
 
+mod package;
+
 use crate::error::{ErrorKind, Result};
 use crate::style::StyleConfig;
-use epub_builder::{EpubBuilder, EpubContent, EpubVersion, ReferenceType, ZipLibrary};
 use exn::ResultExt;
+use package::{Item, Package};
 use rawr_extract::models::{ChapterContent, Metadata};
-use std::io::{Cursor, Write};
+use std::io::Write;
 use std::path::PathBuf;
+use time::Date;
 use tracing::debug;
 
 pub const APP_NAME: &str = "rawr";
@@ -41,7 +44,7 @@ pub struct EpubInput {
     pub chapters: Vec<ChapterContent>,
 }
 
-/// An AO3-to-EPUB renderer that produces EPUB 2.0.1 archives.
+/// An AO3-to-EPUB renderer that produces EPUB 3 archives.
 ///
 /// Construct via [`new()`](Self::new) with a [`StyleConfig`], then call
 /// [`render()`](Self::render) or [`render_to()`](Self::render_to).
@@ -69,79 +72,82 @@ impl EpubRenderer {
         Ok(path)
     }
 
-    fn write(&self, input: &EpubInput, writer: &mut impl Write) -> Result<()> {
+    /// Generate an EPUB into any writer — the path for rendering straight
+    /// into a `Vec<u8>` (no tempfile) when serving over the network.
+    pub fn write(&self, input: &EpubInput, writer: &mut impl Write) -> Result<()> {
         if input.chapters.is_empty() {
             exn::bail!(ErrorKind::NoChapterContent);
         }
-        let mut builder = EpubBuilder::new(ZipLibrary::new().or_raise(|| ErrorKind::EpubGeneration)?)
-            .or_raise(|| ErrorKind::EpubGeneration)?;
-        builder.epub_version(EpubVersion::V20);
-        self.set_metadata(&mut builder, &input.metadata)?;
-        self.add_stylesheet(&mut builder)?;
-        self.add_title_page(&mut builder, &input.metadata)?;
-        if input.chapters.len() > 1 {
-            builder.set_toc_name("Contents");
-            builder.inline_toc();
+        let meta = &input.metadata;
+        let lang = lang(meta);
+        let mut items = vec![Item {
+            href: "title_page.xhtml".to_string(),
+            title: "Title Page".to_string(),
+            xhtml: wrap_xhtml_body(&title_page_body(meta), &meta.title, Some("stylesheet.css"), lang),
+            landmark: Some("titlepage"),
+        }];
+        let multi_chapter = input.chapters.len() > 1;
+        for (index, chapter) in input.chapters.iter().enumerate() {
+            let (title, xhtml) = chapter_document(meta, chapter, multi_chapter);
+            items.push(Item {
+                href: format!("chapter_{:04}.xhtml", chapter.number),
+                title,
+                xhtml,
+                landmark: (index == 0).then_some("bodymatter"),
+            });
         }
-        self.add_chapters(&mut builder, &input.metadata, &input.chapters)?;
-        builder.generate(writer).or_raise(|| ErrorKind::EpubGeneration)?;
-        debug!(work_id = input.metadata.work_id, chapters = input.chapters.len(), "EPUB generated");
-        Ok(())
-    }
-
-    fn set_metadata(&self, builder: &mut EpubBuilder<ZipLibrary>, meta: &Metadata) -> Result<()> {
-        builder.metadata("title", &meta.title).or_raise(|| ErrorKind::EpubGeneration)?;
-        // TODO: Is lang a required piece of epub metadata? Can we omit it if iso_code is none?
-        builder.metadata("lang", meta.language.iso_code.unwrap_or("en")).or_raise(|| ErrorKind::EpubGeneration)?;
-        for author in &meta.authors {
-            builder.metadata("author", author.to_string()).or_raise(|| ErrorKind::EpubGeneration)?;
-        }
-        if let Some(summary) = &meta.summary {
-            builder.metadata("description", summary.as_str()).or_raise(|| ErrorKind::EpubGeneration)?;
-        }
-        for fandom in &meta.fandoms {
-            builder.metadata("subject", fandom.to_string()).or_raise(|| ErrorKind::EpubGeneration)?;
-        }
-        for tag in &meta.tags {
-            builder.metadata("subject", &tag.name).or_raise(|| ErrorKind::EpubGeneration)?;
-        }
-        Ok(())
-    }
-
-    fn add_stylesheet(&self, builder: &mut EpubBuilder<ZipLibrary>) -> Result<()> {
         let mut css = Vec::new();
         self.styles.write_raw_to(&mut css).or_raise(|| ErrorKind::Io)?;
-        if !css.is_empty() {
-            builder.stylesheet(Cursor::new(css)).or_raise(|| ErrorKind::EpubGeneration)?;
-        }
+        let package = Package {
+            uid: work_url(meta),
+            title: meta.title.clone(),
+            lang: lang.to_string(),
+            metadata: opf_metadata(meta),
+            stylesheet: (!css.is_empty()).then_some(css),
+            items,
+            nav_position: multi_chapter.then_some(1),
+            toc_title: "Contents".to_string(),
+            modified: meta.last_modified,
+        };
+        package.write(writer)?;
+        debug!(work_id = meta.work_id, chapters = input.chapters.len(), "EPUB generated");
         Ok(())
     }
+}
 
-    fn add_chapters(
-        &self,
-        builder: &mut EpubBuilder<ZipLibrary>,
-        meta: &Metadata,
-        chapters: &[ChapterContent],
-    ) -> Result<()> {
-        let multi_chapter = chapters.len() > 1;
-        for chapter in chapters {
-            let (display_title, xhtml) = chapter_document(meta, chapter, multi_chapter);
-            let href = format!("chapter_{:04}.xhtml", chapter.number);
-            let content = EpubContent::new(&href, Cursor::new(xhtml.into_bytes())).title(&display_title);
-            builder.add_content(content).or_raise(|| ErrorKind::EpubGeneration)?;
-        }
-        Ok(())
-    }
+fn lang(meta: &Metadata) -> &'static str {
+    meta.language.iso_code.unwrap_or("en")
+}
 
-    fn add_title_page(&self, builder: &mut EpubBuilder<ZipLibrary>, meta: &Metadata) -> Result<()> {
-        let body = title_page_body(meta);
-        let xhtml = wrap_xhtml_body(&body, &meta.title, Some("stylesheet.css"), meta.language.iso_code.unwrap_or("en"));
-        let content = EpubContent::new("title_page.xhtml", Cursor::new(xhtml.into_bytes()))
-            .title("Title Page")
-            .reftype(ReferenceType::TitlePage);
-        builder.add_content(content).or_raise(|| ErrorKind::EpubGeneration)?;
-        Ok(())
+fn work_url(meta: &Metadata) -> String {
+    format!("https://archiveofourown.org/works/{}", meta.work_id)
+}
+
+fn iso_date(date: Date) -> String {
+    format!("{:04}-{:02}-{:02}", date.year(), date.month() as u8, date.day())
+}
+
+/// Render the children of the OPF `<metadata>` element.
+fn opf_metadata(meta: &Metadata) -> String {
+    let mut opf = format!("<dc:identifier id=\"pub-id\">{}</dc:identifier>\n", xml_escape(&work_url(meta)));
+    opf.push_str(&format!("<dc:title>{}</dc:title>\n", xml_escape(&meta.title)));
+    opf.push_str(&format!("<dc:language>{}</dc:language>\n", xml_escape(lang(meta))));
+    for (index, author) in meta.authors.iter().enumerate() {
+        let id = format!("creator-{}", index + 1);
+        opf.push_str(&format!("<dc:creator id=\"{id}\">{}</dc:creator>\n", xml_escape(&author.to_string())));
+        opf.push_str(&format!("<meta refines=\"#{id}\" property=\"role\" scheme=\"marc:relators\">aut</meta>\n"));
     }
+    if let Some(summary) = &meta.summary {
+        opf.push_str(&format!("<dc:description>{}</dc:description>\n", xml_escape(summary)));
+    }
+    let subjects =
+        meta.fandoms.iter().map(|fandom| fandom.name.as_str()).chain(meta.tags.iter().map(|tag| tag.name.as_str()));
+    for subject in subjects {
+        opf.push_str(&format!("<dc:subject>{}</dc:subject>\n", xml_escape(subject)));
+    }
+    opf.push_str(&format!("<meta property=\"dcterms:modified\">{}T00:00:00Z</meta>\n", iso_date(meta.last_modified)));
+    opf.push_str(&format!("<meta name=\"generator\" content=\"{APP_NAME}\"/>\n"));
+    opf
 }
 
 /// Build one chapter's display title and complete XHTML document.
@@ -150,7 +156,7 @@ impl EpubRenderer {
 /// body (no heading otherwise exists in AO3 chapter content); one-shots get
 /// no heading and take the work title for reader navigation.
 fn chapter_document(meta: &Metadata, chapter: &ChapterContent, multi_chapter: bool) -> (String, String) {
-    let lang = meta.language.iso_code.unwrap_or("en");
+    let lang = lang(meta);
     let (display_title, body) = if multi_chapter {
         // AO3 chapter headings usually already carry a "Chapter N" prefix;
         // only prepend one when the extracted title lacks it.
@@ -228,8 +234,8 @@ pub(crate) fn wrap_xhtml_body(body_xhtml: &str, title: &str, css_href: Option<&s
     let escaped_lang = xml_escape(lang);
     format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
-<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="{escaped_lang}">
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="{escaped_lang}" xml:lang="{escaped_lang}">
 <head>
 <title>{escaped_title}</title>
 {css_link}
@@ -283,10 +289,12 @@ mod tests {
     }
 
     #[test]
-    fn wrapper_emits_xhtml_11_doctype_and_lang() {
+    fn wrapper_emits_html5_doctype_and_lang() {
         let doc = wrap_xhtml_body("<p>x</p>", "T", Some("stylesheet.css"), "en");
-        assert!(doc.contains(r#"<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN""#));
-        assert!(doc.contains(r#"<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en">"#));
+        assert!(doc.contains("<!DOCTYPE html>\n"));
+        assert!(doc.contains(
+            r#"<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en" xml:lang="en">"#
+        ));
         assert!(doc.contains(r#"<link rel="stylesheet" type="text/css" href="stylesheet.css"/>"#));
     }
 
@@ -381,6 +389,63 @@ mod tests {
             ..meta()
         };
         assert!(!title_page_body(&single).contains("<dt>Chapters</dt>"));
+    }
+
+    fn rendered_opf(chapters: Vec<ChapterContent>) -> String {
+        use std::io::{Cursor, Read};
+        let mut bytes = Vec::new();
+        EpubRenderer::new(StyleConfig::new()).write(&EpubInput { metadata: meta(), chapters }, &mut bytes).unwrap();
+        let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+        let mut opf = String::new();
+        archive.by_name("OEBPS/content.opf").unwrap().read_to_string(&mut opf).unwrap();
+        opf
+    }
+
+    #[test]
+    fn single_chapter_spine_has_no_visible_nav() {
+        let opf = rendered_opf(vec![chapter(1, None)]);
+        assert!(opf.contains(
+            "<spine toc=\"ncx\">\n<itemref idref=\"title_page\"/>\n<itemref idref=\"chapter_0001\"/>\n</spine>"
+        ));
+    }
+
+    #[test]
+    fn multi_chapter_spine_shows_nav_after_title_page() {
+        let opf = rendered_opf(vec![chapter(1, None), chapter(2, None)]);
+        assert!(
+            opf.contains(
+                "<itemref idref=\"title_page\"/>\n<itemref idref=\"nav\"/>\n<itemref idref=\"chapter_0001\"/>"
+            )
+        );
+    }
+
+    #[test]
+    fn empty_chapters_rejected() {
+        let result = EpubRenderer::new(StyleConfig::new())
+            .write(&EpubInput { metadata: meta(), chapters: vec![] }, &mut Vec::new());
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn opf_metadata_fields() {
+        let opf = opf_metadata(&Metadata {
+            summary: Some("Salt & pepper.".to_string()),
+            last_modified: Date::from_calendar_date(2024, Month::June, 15).unwrap(),
+            ..meta()
+        });
+        assert!(opf.contains("<dc:identifier id=\"pub-id\">https://archiveofourown.org/works/12345</dc:identifier>"));
+        assert!(opf.contains("<dc:title>Tea &amp; Biscuits</dc:title>"));
+        assert!(opf.contains("<dc:language>en</dc:language>"));
+        assert!(opf.contains("<dc:creator id=\"creator-1\">zan</dc:creator>\n<meta refines=\"#creator-1\" property=\"role\" scheme=\"marc:relators\">aut</meta>"));
+        assert!(opf.contains("<dc:description>Salt &amp; pepper.</dc:description>"));
+        assert!(opf.contains("<dc:subject>Testing</dc:subject>"));
+        assert!(opf.contains("<meta property=\"dcterms:modified\">2024-06-15T00:00:00Z</meta>"));
+        assert!(opf.contains("<meta name=\"generator\" content=\"rawr\"/>"));
+    }
+
+    #[test]
+    fn opf_metadata_omits_creator_when_anonymous() {
+        assert!(!opf_metadata(&Metadata { authors: vec![], ..meta() }).contains("dc:creator"));
     }
 
     #[test]

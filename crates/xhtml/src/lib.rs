@@ -19,7 +19,7 @@ use std::io::{Result as IoResult, Write};
 /// Serialize an element's inner content as valid XHTML.
 #[must_use]
 pub fn to_xhtml(element: &ElementRef<'_>) -> String {
-    serialize_inner(element, None, false)
+    serialize_inner(element, None, false, true)
 }
 
 /// Serialize an element's inner content as valid XHTML for offline use.
@@ -29,7 +29,17 @@ pub fn to_xhtml(element: &ElementRef<'_>) -> String {
 /// resources are unavailable.
 #[must_use]
 pub fn to_offline_xhtml(element: &ElementRef<'_>) -> String {
-    serialize_inner(element, Some(offline_filter), false)
+    serialize_inner(element, Some(offline_filter), false, true)
+}
+
+/// Serialize a work or chapter summary as XHTML.
+///
+/// Same as [`to_offline_xhtml`], but without `class` attributes: AO3 allows
+/// none in summaries, and summaries are shown inside other interfaces where
+/// author-chosen classes could pick up the host's styles.
+#[must_use]
+pub fn to_summary_xhtml(element: &ElementRef<'_>) -> String {
+    serialize_inner(element, Some(offline_filter), false, false)
 }
 
 /// Serialize an element's inner content as valid XHTML for ebook rendering.
@@ -48,7 +58,7 @@ pub fn to_offline_xhtml(element: &ElementRef<'_>) -> String {
 ///   for vertical spacing, which wastes screen space on small e-readers.
 #[must_use]
 pub fn to_ebook_xhtml(element: &ElementRef<'_>) -> String {
-    serialize_inner(element, Some(offline_filter), true)
+    serialize_inner(element, Some(offline_filter), true, true)
 }
 
 type FilterFn = fn(&QualName) -> bool;
@@ -77,9 +87,14 @@ fn offline_filter(name: &QualName) -> bool {
         )
 }
 
-fn serialize_inner(element: &ElementRef<'_>, filter: Option<FilterFn>, annotate_first: bool) -> String {
+fn serialize_inner(
+    element: &ElementRef<'_>,
+    filter: Option<FilterFn>,
+    annotate_first: bool,
+    allow_class: bool,
+) -> String {
     let mut buf = Vec::new();
-    let mut serializer = XhtmlSerializer::new(&mut buf, filter, annotate_first);
+    let mut serializer = XhtmlSerializer::new(&mut buf, filter, annotate_first, allow_class);
     element
         .serialize(&mut serializer, TraversalScope::ChildrenOnly(None))
         // Safety: will only fail if you run out of memory, in which case the
@@ -220,6 +235,8 @@ struct PendingParagraph {
 struct XhtmlSerializer<W: Write> {
     writer: W,
     filter: Option<FilterFn>,
+    /// Whether author `class` attributes are kept.
+    allow_class: bool,
     stack: Vec<ElemAction>,
     ebook: bool,
     /// Last *written* element at each depth, parallel to `stack`. Filtered
@@ -229,10 +246,11 @@ struct XhtmlSerializer<W: Write> {
     pending: Option<PendingParagraph>,
 }
 impl<W: Write> XhtmlSerializer<W> {
-    fn new(writer: W, filter: Option<FilterFn>, ebook: bool) -> Self {
+    fn new(writer: W, filter: Option<FilterFn>, ebook: bool, allow_class: bool) -> Self {
         Self {
             writer,
             filter,
+            allow_class,
             stack: vec![ElemAction::Write],
             ebook,
             last_sibling: vec![None],
@@ -305,7 +323,7 @@ impl<W: Write> XhtmlSerializer<W> {
     fn write_attrs(&mut self, element: &QualName, attrs: &[AttrRef<'_>], mark_first: bool) -> IoResult<()> {
         let mut class_written = false;
         for (name, value) in attrs {
-            if !is_allowed_attr(element, name, value) {
+            if !is_allowed_attr(element, name, value) || (!self.allow_class && &*name.local == "class") {
                 continue;
             }
             self.out().write_all(b" ")?;
@@ -729,6 +747,21 @@ mod tests {
     #[test]
     fn non_ascii_attribute_names_do_not_panic() {
         assert_eq!(xhtml(r#"<div><p éx="1" oné="2">t</p></div>"#), "<p>t</p>");
+    }
+
+    fn summary(html: &str) -> String {
+        let doc = Html::parse_document(html);
+        let sel = Selector::parse("body > *").unwrap();
+        to_summary_xhtml(&doc.select(&sel).next().unwrap())
+    }
+
+    #[test]
+    fn summary_drops_class() {
+        assert_eq!(
+            summary(r#"<div><p class="button-secondary">t <span class="hint">u</span></p></div>"#),
+            "<p>t <span>u</span></p>"
+        );
+        assert_eq!(offline(r#"<div><p class="a">t</p></div>"#), r#"<p class="a">t</p>"#);
     }
 
     #[test]

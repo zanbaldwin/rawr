@@ -145,7 +145,7 @@ impl Extractor {
         self.document
             .select(&consts::SUMMARY_SELECTOR)
             .next()
-            .map(|el| rawr_xhtml::to_offline_xhtml(&el).trim().to_string())
+            .map(|el| rawr_xhtml::to_summary_xhtml(&el).trim().to_string())
             .filter(|xhtml| !xhtml.is_empty())
     }
 
@@ -218,7 +218,7 @@ mod tests {
     #[test]
     fn summary_keeps_paragraphs_and_formatting() {
         let summary = summary_of(
-            r#"<blockquote class="userstuff"><p>One <em>two</em>.</p><p>Three &amp; <a href="javascript:x" onclick="y">four</a>.</p></blockquote>"#,
+            r#"<blockquote class="userstuff"><p class="x">One <em>two</em>.</p><p>Three &amp; <a href="javascript:x" onclick="y">four</a>.</p></blockquote>"#,
         );
         assert_eq!(summary.as_deref(), Some("<p>One <em>two</em>.</p><p>Three &amp; <a>four</a>.</p>"));
     }

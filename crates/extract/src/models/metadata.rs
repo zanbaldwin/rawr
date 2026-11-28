@@ -23,7 +23,7 @@ pub struct Metadata {
     pub warnings: Vec<Warning>,
     /// All tags (relationships, characters, freeform)
     pub tags: Vec<Tag>,
-    /// Work summary as sanitised XHTML (see [`rawr_xhtml::to_offline_xhtml`])
+    /// Work summary as sanitised XHTML (see [`rawr_xhtml::to_summary_xhtml`])
     pub summary: Option<String>,
     /// Language of the work
     pub language: Language,

@@ -3,6 +3,13 @@
 //! Implements the [`html5ever::serialize::Serializer`] trait to produce XHTML
 //! output from scraper's tree walk. Handles void element self-closing, proper
 //! XML entity escaping, and optional element filtering.
+//!
+//! Output is always restricted to AO3's own HTML allowlist (`Sanitize::Config::ARCHIVE`
+//! in otwarchive's `config/initializers/gem-plugin_config/sanitizer_config.rb`),
+//! plus the `class` attribute. Elements outside the allowlist are unwrapped (their
+//! text is kept), script-like and non-HTML-namespace elements are dropped with their
+//! contents, and URL attributes must use an allowed protocol. Genuine AO3 downloads
+//! already satisfy the allowlist; it guards against crafted files.
 
 use html5ever::serialize::{AttrRef, Serialize, Serializer, TraversalScope};
 use html5ever::{QualName, local_name, ns};
@@ -110,10 +117,93 @@ fn is_void(name: &QualName) -> bool {
         )
 }
 
+/// What to do with an element, per AO3's allowlist.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Policy {
+    Keep,
+    /// Drop the tags but keep the contents.
+    Unwrap,
+    /// Drop the element and everything inside it.
+    Drop,
+}
+
+fn element_policy(name: &QualName) -> Policy {
+    if name.ns != ns!(html) {
+        return Policy::Drop;
+    }
+    match &*name.local {
+        "a" | "abbr" | "acronym" | "address" | "b" | "big" | "blockquote" | "br" | "caption" | "center" | "cite"
+        | "code" | "col" | "colgroup" | "details" | "figcaption" | "figure" | "dd" | "del" | "dfn" | "div" | "dl"
+        | "dt" | "em" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "hr" | "i" | "img" | "ins" | "kbd" | "li" | "ol"
+        | "p" | "pre" | "q" | "rp" | "rt" | "ruby" | "s" | "samp" | "small" | "span" | "strike" | "strong" | "sub"
+        | "summary" | "sup" | "table" | "tbody" | "td" | "tfoot" | "th" | "thead" | "tr" | "tt" | "u" | "ul"
+        | "var" => Policy::Keep,
+        // AO3's `remove_contents`, plus elements whose contents are never prose.
+        "iframe" | "math" | "noembed" | "noframes" | "noscript" | "plaintext" | "script" | "style" | "svg" | "xmp"
+        | "template" | "object" | "embed" | "video" | "audio" | "canvas" | "select" | "textarea" | "head" | "title" => {
+            Policy::Drop
+        },
+        _ => Policy::Unwrap,
+    }
+}
+
+/// Whether AO3's allowlist permits this attribute (and its value) on `element`.
+fn is_allowed_attr(element: &QualName, attr: &QualName, value: &str) -> bool {
+    if attr.ns != ns!() {
+        return false;
+    }
+    let attr = &*attr.local;
+    if matches!(attr, "align" | "dir" | "lang" | "title" | "class") {
+        return true;
+    }
+    let allowed: &[&str] = match &*element.local {
+        "a" => &["href", "name"],
+        "blockquote" | "q" => &["cite"],
+        "col" | "colgroup" => &["span", "width"],
+        "details" => &["open"],
+        "hr" => &["align", "width"],
+        "img" => &["align", "alt", "border", "height", "src", "width"],
+        "ol" => &["start", "type"],
+        "table" => &["border", "summary", "width"],
+        "td" => &["abbr", "axis", "colspan", "height", "rowspan", "width"],
+        "th" => &["abbr", "axis", "colspan", "height", "rowspan", "scope", "width"],
+        "ul" => &["type"],
+        _ => &[],
+    };
+    if !allowed.contains(&attr) {
+        return false;
+    }
+    let (protocols, relative): (&[&str], bool) = match (&*element.local, attr) {
+        ("a", "href") => (&["ftp", "http", "https", "mailto"], true),
+        ("blockquote" | "q", "cite") => (&["http", "https"], true),
+        ("img", "src") => (&["http", "https"], false),
+        _ => return true,
+    };
+    match url_scheme(value) {
+        Some(scheme) => protocols.iter().any(|allowed| scheme.eq_ignore_ascii_case(allowed)),
+        None => relative,
+    }
+}
+
+/// The scheme of a URL attribute value, or `None` for a relative URL.
+///
+/// Browsers ignore ASCII whitespace and control characters inside a scheme
+/// (`java\tscript:`), so they are removed before looking for the colon.
+fn url_scheme(value: &str) -> Option<String> {
+    let cleaned: String = value.chars().filter(|c| !c.is_ascii_whitespace() && !c.is_control()).collect();
+    let colon = cleaned.find(':')?;
+    if cleaned[..colon].contains(['/', '?', '#']) {
+        return None;
+    }
+    Some(cleaned[..colon].to_string())
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ElemAction {
     Write,
     Skip,
+    /// Element tags omitted; children are still serialised.
+    Unwrap,
 }
 
 /// A `<p>` being buffered in ebook mode until we know whether it contains
@@ -212,21 +302,13 @@ impl<W: Write> XhtmlSerializer<W> {
         Ok(())
     }
 
-    fn write_attrs(&mut self, attrs: &[AttrRef<'_>], mark_first: bool) -> IoResult<()> {
+    fn write_attrs(&mut self, element: &QualName, attrs: &[AttrRef<'_>], mark_first: bool) -> IoResult<()> {
         let mut class_written = false;
         for (name, value) in attrs {
-            self.out().write_all(b" ")?;
-            match name.ns {
-                ns!() => {},
-                ns!(xml) => self.out().write_all(b"xml:")?,
-                ns!(xmlns) => {
-                    if name.local != local_name!("xmlns") {
-                        self.out().write_all(b"xmlns:")?;
-                    }
-                },
-                ns!(xlink) => self.out().write_all(b"xlink:")?,
-                _ => {},
+            if !is_allowed_attr(element, name, value) {
+                continue;
             }
+            self.out().write_all(b" ")?;
             self.out().write_all(name.local.as_bytes())?;
             self.out().write_all(b"=\"")?;
             self.write_escaped(value, true)?;
@@ -257,8 +339,14 @@ impl<W: Write> Serializer for XhtmlSerializer<W> {
             self.last_sibling.push(None);
             return Ok(());
         }
-        if self.filter.is_some_and(|f| f(&name)) {
+        let policy = element_policy(&name);
+        if policy == Policy::Drop || self.filter.is_some_and(|f| f(&name)) {
             self.stack.push(ElemAction::Skip);
+            self.last_sibling.push(None);
+            return Ok(());
+        }
+        if policy == Policy::Unwrap {
+            self.stack.push(ElemAction::Unwrap);
             self.last_sibling.push(None);
             return Ok(());
         }
@@ -280,7 +368,7 @@ impl<W: Write> Serializer for XhtmlSerializer<W> {
         let attrs: Vec<_> = attrs.collect();
         self.out().write_all(b"<")?;
         self.out().write_all(name.local.as_bytes())?;
-        self.write_attrs(&attrs, mark_first)?;
+        self.write_attrs(&name, &attrs, mark_first)?;
         if is_void(&name) {
             self.out().write_all(b"/>")?;
             self.stack.push(ElemAction::Skip);
@@ -399,13 +487,11 @@ mod tests {
     }
 
     #[test]
-    fn input_self_closed() {
-        assert_eq!(xhtml("<div><input></div>"), "<input/>");
-    }
-
-    #[test]
     fn void_element_with_attributes() {
-        assert_eq!(xhtml(r#"<div><input type="text" name="q"/></div>"#), r#"<input name="q" type="text"/>"#,);
+        assert_eq!(
+            xhtml(r#"<div><img alt="a" src="https://example.com/a.png"/></div>"#),
+            r#"<img alt="a" src="https://example.com/a.png"/>"#,
+        );
     }
 
     #[test]
@@ -434,7 +520,7 @@ mod tests {
 
     #[test]
     fn lt_in_attribute_escaped() {
-        assert_eq!(xhtml(r#"<div><span data-x="a&lt;b">y</span></div>"#), r#"<span data-x="a&lt;b">y</span>"#,);
+        assert_eq!(xhtml(r#"<div><span title="a&lt;b">y</span></div>"#), r#"<span title="a&lt;b">y</span>"#,);
     }
 
     #[test]
@@ -482,8 +568,13 @@ mod tests {
 
     #[test]
     fn to_xhtml_preserves_img() {
-        let html = r#"<div><img src="photo.jpg"/></div>"#;
-        assert_eq!(xhtml(html), r#"<img src="photo.jpg"/>"#);
+        let html = r#"<div><img src="https://example.com/photo.jpg"/></div>"#;
+        assert_eq!(xhtml(html), r#"<img src="https://example.com/photo.jpg"/>"#);
+    }
+
+    #[test]
+    fn img_relative_src_dropped() {
+        assert_eq!(xhtml(r#"<div><img src="photo.jpg" alt="a"/></div>"#), r#"<img alt="a"/>"#);
     }
 
     #[test]
@@ -493,9 +584,9 @@ mod tests {
     }
 
     #[test]
-    fn to_xhtml_preserves_script() {
+    fn to_xhtml_drops_script() {
         let html = "<div><script>var x=1;</script></div>";
-        assert_eq!(xhtml(html), "<script>var x=1;</script>");
+        assert_eq!(xhtml(html), "");
     }
 
     #[test]
@@ -625,6 +716,90 @@ mod tests {
     #[test]
     fn ebook_offline_filtering_still_applies() {
         assert_eq!(ebook("<div><script>alert(1)</script><p>x</p></div>"), r#"<p class="first">x</p>"#);
+    }
+
+    #[test]
+    fn event_handler_attributes_dropped() {
+        assert_eq!(
+            xhtml(r#"<div><p onclick="alert(1)" ONMOUSEOVER="x" class="a">t</p></div>"#),
+            r#"<p class="a">t</p>"#
+        );
+    }
+
+    #[test]
+    fn non_ascii_attribute_names_do_not_panic() {
+        assert_eq!(xhtml(r#"<div><p éx="1" oné="2">t</p></div>"#), "<p>t</p>");
+    }
+
+    #[test]
+    fn unknown_elements_unwrapped() {
+        assert_eq!(xhtml(r#"<div><font color="red">a</font><section><p>b</p></section></div>"#), "a<p>b</p>");
+    }
+
+    #[test]
+    fn foreign_namespaces_dropped_with_contents() {
+        assert_eq!(xhtml(r#"<div><svg><script>alert(1)</script></svg>x</div>"#), "x");
+        assert_eq!(
+            xhtml(
+                r#"<div><svg><a><animate attributeName="href" to="javascript:alert(1)"/><text>t</text></a></svg>y</div>"#
+            ),
+            "y"
+        );
+        assert_eq!(xhtml(r#"<div><math><mtext><style>p{}</style></mtext></math>z</div>"#), "z");
+    }
+
+    #[test]
+    fn style_and_id_dropped() {
+        assert_eq!(
+            xhtml(
+                r#"<div><p id="x" style="background:url(https://tracker.example/p.png)">t</p><style>p{}</style></div>"#
+            ),
+            "<p>t</p>"
+        );
+    }
+
+    #[test]
+    fn link_protocols_follow_ao3() {
+        for href in [
+            "https://a.example/",
+            "http://a.example/",
+            "ftp://a.example/",
+            "mailto:a@example.com",
+            "/works/1",
+            "#fn1",
+        ] {
+            let html = format!(r#"<div><a href="{href}">x</a></div>"#);
+            assert_eq!(xhtml(&html), format!(r#"<a href="{href}">x</a>"#), "{href}");
+        }
+        assert_eq!(xhtml(r#"<div><blockquote cite="mailto:a@b">q</blockquote></div>"#), "<blockquote>q</blockquote>");
+    }
+
+    #[test]
+    fn script_urls_dropped() {
+        for url in [
+            "javascript:alert(1)",
+            "  JaVa\tScRiPt:alert(1)",
+            "vbscript:x",
+            "data:text/html,<b>x</b>",
+        ] {
+            let html = format!(r#"<div><a href="{url}" title="t">x</a></div>"#);
+            assert_eq!(xhtml(&html), r#"<a title="t">x</a>"#, "{url}");
+        }
+    }
+
+    #[test]
+    fn safe_urls_kept() {
+        assert_eq!(
+            xhtml(r#"<div><a href="https://archiveofourown.org/works/1">x</a></div>"#),
+            r#"<a href="https://archiveofourown.org/works/1">x</a>"#
+        );
+        assert_eq!(xhtml(r##"<div><a href="#note">x</a></div>"##), r##"<a href="#note">x</a>"##);
+        assert_eq!(xhtml(r#"<div><a title="javascript:">x</a></div>"#), r#"<a title="javascript:">x</a>"#);
+    }
+
+    #[test]
+    fn first_class_added_when_unsafe_attribute_dropped() {
+        assert_eq!(ebook(r#"<div><p onclick="x">t</p></div>"#), r#"<p class="first">t</p>"#);
     }
 
     #[test]

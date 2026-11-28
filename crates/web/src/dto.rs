@@ -782,6 +782,17 @@ pub struct UploadResponse {
     pub summary: UploadSummary,
 }
 
+/// Where "Export to Target" wrote the EPUB.
+#[derive(Clone, Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct ExportResponse {
+    pub dry_run: bool,
+    /// Name of the export target in the config.
+    pub target: String,
+    /// Path within the export target, from the export template.
+    pub path: String,
+}
+
 /* ========= *\
 |  Read log   |
 \* ========= */

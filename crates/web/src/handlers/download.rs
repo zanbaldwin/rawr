@@ -6,9 +6,14 @@
 //! the one the SPA links to. Safari probes with `Range: bytes=0-1` and
 //! then fetches the remainder, so renders land in a single-entry cache
 //! keyed `cid-RENDERER_REV` and single ranges get an honest 206.
+//!
+//! `POST /versions/{cid}/export` renders the same EPUB and writes it to
+//! the export target at the export template's path.
 
+use crate::dto::ExportResponse;
 use crate::error::{ErrorKind, WebError};
 use crate::state::AppState;
+use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode, header};
@@ -63,6 +68,26 @@ pub async fn version_epub(
         .headers_mut()
         .insert(header::CACHE_CONTROL, header::HeaderValue::from_static("private, max-age=31536000, immutable"));
     Ok(response)
+}
+
+pub async fn export_epub(
+    State(state): State<AppState>,
+    Path(cid): Path<String>,
+) -> std::result::Result<Json<ExportResponse>, WebError> {
+    let (version, files) = state
+        .cache
+        .get_by_content_hash(&cid)
+        .await
+        .or_raise(|| ErrorKind::Cache)?
+        .ok_or_raise(|| ErrorKind::NotFound)?;
+    let bytes = rendered(&state, &version, &files).await?;
+    let path = state.export_paths.generate(&version, "epub", None).or_raise(|| ErrorKind::Export)?;
+    state.export.write(&path, &bytes).await.or_raise(|| ErrorKind::Export)?;
+    Ok(Json(ExportResponse {
+        dry_run: state.dry_run,
+        target: state.export.name().to_string(),
+        path: path.to_string(),
+    }))
 }
 
 async fn serve_epub(

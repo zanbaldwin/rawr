@@ -57,12 +57,15 @@ pub enum ErrorKind {
     /// The read to undo is not in the read log.
     #[display("that read is not in the read log")]
     ReadNotFound,
+    /// The EPUB could not be written to the export target.
+    #[display("the EPUB could not be written to the export target")]
+    Export,
 }
 
 impl ErrorKind {
     /// Returns `true` if retrying might succeed.
     pub fn is_retryable(&self) -> bool {
-        matches!(self, Self::Cache | Self::Storage | Self::Reads)
+        matches!(self, Self::Cache | Self::Storage | Self::Reads | Self::Export)
     }
 
     /// HTTP status this kind maps to.
@@ -74,7 +77,7 @@ impl ErrorKind {
             Self::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::Upload(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Index | Self::Cache | Self::Render | Self::Reads => StatusCode::INTERNAL_SERVER_ERROR,
-            Self::Storage => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Storage | Self::Export => StatusCode::SERVICE_UNAVAILABLE,
         }
     }
 
@@ -92,6 +95,7 @@ impl ErrorKind {
             Self::Render => "render",
             Self::Reads => "reads",
             Self::ReadNotFound => "read_not_found",
+            Self::Export => "export",
         }
     }
 }

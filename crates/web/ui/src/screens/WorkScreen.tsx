@@ -4,6 +4,8 @@ import type { ReadSummary } from "../data/reads";
 import { formatBytes, formatChapters, formatDay, formatNumber, formatWords } from "../format";
 import { useReads, useSyncState } from "../hooks/useSync";
 import type { Library } from "../types";
+import type { ApiError } from "../types/generated/ApiError";
+import type { ExportResponse } from "../types/generated/ExportResponse";
 import type { WorkDetail } from "../types/generated/WorkDetail";
 
 interface Props {
@@ -26,6 +28,12 @@ export function WorkScreen({ library, id }: Props) {
   const [detailError, setDetailError] = useState<string | null>(null);
   const online = useSyncState().online;
   const readSummary = useReads().byWork.get(id);
+  const [exportPending, setExportPending] = useState(false);
+  const [exportMessage, setExportMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    setExportMessage(null);
+  }, [id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -62,6 +70,28 @@ export function WorkScreen({ library, id }: Props) {
   const summary = library.summary[row];
   const downloadUrl = `/api/v1/versions/${library.cid[row]}/download.epub`;
 
+  const exportToTarget = async () => {
+    setExportPending(true);
+    setExportMessage(null);
+    try {
+      const res = await fetch(`/api/v1/versions/${library.cid[row]}/export`, { method: "POST" });
+      // Every API response is JSON, always — including errors.
+      const body = (await res.json()) as ExportResponse | ApiError;
+      if (!res.ok || !("path" in body)) {
+        throw new Error("message" in body ? body.message : `server answered ${res.status}`);
+      }
+      setExportMessage(
+        body.dry_run
+          ? `Dry run: would export to ${body.target}: ${body.path}`
+          : `Exported to ${body.target}: ${body.path}`,
+      );
+    } catch (e) {
+      setExportMessage(`Couldn’t export: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setExportPending(false);
+    }
+  };
+
   return (
     <article className="work-detail">
       <header>
@@ -81,11 +111,20 @@ export function WorkScreen({ library, id }: Props) {
             Download EPUB (needs the library server)
           </button>
         )}
+        <button
+          type="button"
+          className="button-secondary"
+          disabled={!online || exportPending}
+          onClick={() => void exportToTarget()}
+        >
+          {online ? "Export to Target" : "Export to Target (needs the library server)"}
+        </button>
         <a className="button-secondary" href={`https://archiveofourown.org/works/${id}`} target="_blank" rel="noopener">
           Open on AO3
         </a>
       </div>
       {online && <p className="hint">Downloads open outside the app; send the file to Books from the Share sheet.</p>}
+      {exportMessage && <p className="hint">{exportMessage}</p>}
       <ReadControls workId={id} />
 
       <dl className="meta-table">

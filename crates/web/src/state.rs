@@ -36,8 +36,10 @@ pub struct Inner {
     pub library_ctx: Arc<LibraryContext>,
     /// Built once; `Send + Sync`, shared across render tasks.
     pub epub: Arc<EpubRenderer>,
-    /// Names EPUB downloads via the user's export template.
+    /// Names EPUB downloads and exports via the user's export template.
     pub export_paths: PathGenerator,
+    /// The export target: where "Export to Target" writes EPUBs.
+    pub export: BackendHandle,
     /// The one target every query is scoped to (`library.targets.import`).
     pub target: String,
     pub fandoms: FandomConfig,
@@ -67,6 +69,10 @@ impl AppState {
             .or_raise(|| ErrorKind::Storage)?;
         let styles = rawr_app::styles_for(config, StyleFormat::Epub).or_raise(|| ErrorKind::Render)?;
         let export_paths = rawr_app::export_path_generator(config).or_raise(|| ErrorKind::Index)?;
+        let export = rawr_app::backend_by_purpose(config, BackendPurpose::Export, dry_run)
+            .await
+            .or_raise(|| ErrorKind::Storage)?
+            .ok_or_raise(|| ErrorKind::BadRequest("no export target configured"))?;
         let reads = rawr_app::backend_by_purpose(config, BackendPurpose::Reads, dry_run)
             .await
             .or_raise(|| ErrorKind::Storage)?
@@ -78,6 +84,7 @@ impl AppState {
             library_ctx: Arc::new(library_ctx),
             epub: Arc::new(EpubRenderer::new(styles)),
             export_paths,
+            export,
             target: config.library.targets.import.clone(),
             fandoms: config.fandoms.clone(),
             dry_run,

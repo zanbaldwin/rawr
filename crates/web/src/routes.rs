@@ -17,6 +17,7 @@ pub fn build(state: AppState) -> Router {
         .route("/works/{work_id}", get(handlers::works::detail))
         .route("/works/{work_id}/download.epub", get(handlers::download::best_epub))
         .route("/versions/{cid}/download.epub", get(handlers::download::version_epub))
+        .route("/versions/{cid}/export", post(handlers::download::export_epub))
         // axum's default body limit is 2 MiB — far too small for fic HTML.
         .route("/uploads", post(handlers::upload::upload).route_layer(DefaultBodyLimit::max(64 * 1024 * 1024)))
         .route("/stats", get(handlers::stats::stats))

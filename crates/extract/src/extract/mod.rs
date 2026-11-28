@@ -14,8 +14,6 @@ use crate::error::{Error, ErrorKind, Result};
 use crate::models::{Author, Metadata};
 use crate::{ESTIMATED_HEADER_SIZE_BYTES, consts, safe_html_truncate};
 use exn::{OptionExt, ResultExt};
-#[cfg(feature = "markdown")]
-use html2md::rewrite_html as html_to_markdown;
 use html5ever::driver;
 use scraper::{Html, HtmlTreeSink};
 use tendril::TendrilSink;
@@ -144,16 +142,11 @@ impl Extractor {
     }
 
     fn summary(&self) -> Option<String> {
-        self.document.select(&consts::SUMMARY_SELECTOR).next().map(|el| {
-            #[cfg(feature = "markdown")]
-            {
-                html_to_markdown(el.inner_html().as_str().trim(), true)
-            }
-            #[cfg(not(feature = "markdown"))]
-            {
-                el.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ")
-            }
-        })
+        self.document
+            .select(&consts::SUMMARY_SELECTOR)
+            .next()
+            .map(|el| rawr_xhtml::to_offline_xhtml(&el).trim().to_string())
+            .filter(|xhtml| !xhtml.is_empty())
     }
 
     fn datalist(&self) -> Datalist<'_> {
@@ -211,4 +204,35 @@ impl TryFrom<Extractor> for Metadata {
 #[instrument(skip(html), fields(html_size = html.as_ref().len()))]
 pub fn is_valid(html: impl AsRef<[u8]>) -> bool {
     Extractor::from_long_html(html).is_valid()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn summary_of(blockquote: &str) -> Option<String> {
+        let html = format!(r#"<html><body><div id="preface"><div class="meta">{blockquote}</div></div></body></html>"#);
+        Extractor::from_html(html).summary()
+    }
+
+    #[test]
+    fn summary_keeps_paragraphs_and_formatting() {
+        let summary = summary_of(
+            r#"<blockquote class="userstuff"><p>One <em>two</em>.</p><p>Three &amp; <a href="javascript:x" onclick="y">four</a>.</p></blockquote>"#,
+        );
+        assert_eq!(summary.as_deref(), Some("<p>One <em>two</em>.</p><p>Three &amp; <a>four</a>.</p>"));
+    }
+
+    #[test]
+    fn summary_strips_external_assets() {
+        let summary =
+            summary_of(r#"<blockquote class="userstuff"><p>Hi<img src="x.png"/></p><script>x</script></blockquote>"#);
+        assert_eq!(summary.as_deref(), Some("<p>Hi</p>"));
+    }
+
+    #[test]
+    fn summary_missing_or_empty_is_none() {
+        assert_eq!(summary_of(""), None);
+        assert_eq!(summary_of(r#"<blockquote class="userstuff">  </blockquote>"#), None);
+    }
 }

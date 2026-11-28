@@ -2858,6 +2858,7 @@ dependencies = [
  "rslug",
  "rstest",
  "rust-embed",
+ "serde_json",
  "tempfile",
  "time",
  "tracing",

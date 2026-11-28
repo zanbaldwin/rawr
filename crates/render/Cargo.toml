@@ -8,7 +8,7 @@ version.workspace = true
 
 [features]
 default = ["epub", "pdf"]
-epub = ["dep:time", "dep:zip", "dep:rawr-extract", "rawr-extract/chapters"]
+epub = ["dep:serde_json", "dep:time", "dep:zip", "dep:rawr-extract", "rawr-extract/chapters"]
 metadata = ["dep:rawr-extract"]
 pdf = ["dep:which"]
 
@@ -18,6 +18,7 @@ exn = { workspace = true }
 rawr-extract = { workspace = true, optional = true }
 rslug = { workspace = true }
 rust-embed = { workspace = true }
+serde_json = { workspace = true, optional = true }
 tracing = { workspace = true }
 tempfile = { workspace = true }
 time = { workspace = true, optional = true }

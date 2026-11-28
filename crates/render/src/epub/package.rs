@@ -12,6 +12,8 @@ const NAV_HREF: &str = "nav.xhtml";
 const NCX_HREF: &str = "toc.ncx";
 const CSS_HREF: &str = "stylesheet.css";
 const XHTML_MIME: &str = "application/xhtml+xml";
+/// Vocabulary prefixes for non-reserved `meta` properties in the OPF.
+const PREFIXES: &str = "bookorbit: https://bookorbit.app/metadata/1.0/";
 
 const CONTAINER_XML: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
@@ -122,7 +124,7 @@ impl Package {
             self.spine().iter().map(|entry| format!("<itemref idref=\"{}\"/>\n", item_id(entry.href))).collect();
         format!(
             r#"<?xml version="1.0" encoding="utf-8"?>
-<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id" xml:lang="{lang}">
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id" xml:lang="{lang}" prefix="{PREFIXES}">
 <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
 {metadata}</metadata>
 <manifest>
@@ -292,7 +294,7 @@ mod tests {
     fn opf_manifest_and_spine_without_visible_nav() {
         let opf = entry(&written(&package(None)), "OEBPS/content.opf");
         assert!(opf.contains(
-            r#"<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id" xml:lang="en">"#
+            r#"<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id" xml:lang="en" prefix="bookorbit: https://bookorbit.app/metadata/1.0/">"#
         ));
         assert!(opf.contains("<dc:title>Tea &amp; Biscuits</dc:title>"));
         assert!(

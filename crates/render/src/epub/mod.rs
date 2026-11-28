@@ -30,13 +30,17 @@ use crate::error::{ErrorKind, Result};
 use crate::style::StyleConfig;
 use exn::ResultExt;
 use package::{Item, Package};
-use rawr_extract::models::{ChapterContent, Metadata};
+use rawr_extract::models::{ChapterContent, Metadata, TagKind};
+use std::collections::HashSet;
 use std::io::Write;
 use std::path::PathBuf;
 use time::Date;
 use tracing::debug;
 
 pub const APP_NAME: &str = "rawr";
+const PUBLISHER: &str = "Archive of Our Own";
+/// Relationship tags promoted to `dc:subject` alongside the fandoms.
+const SUBJECT_RELATIONSHIPS: usize = 3;
 
 /// Input for EPUB generation: metadata and chapter content.
 pub struct EpubInput {
@@ -128,8 +132,12 @@ fn iso_date(date: Date) -> String {
 }
 
 /// Render the children of the OPF `<metadata>` element.
+///
+/// Fandoms and the first few relationships become `dc:subject` (Book
+/// Orbit's genres); all other tags go to `bookorbit:tags`.
 fn opf_metadata(meta: &Metadata) -> String {
-    let mut opf = format!("<dc:identifier id=\"pub-id\">{}</dc:identifier>\n", xml_escape(&work_url(meta)));
+    let url = xml_escape(&work_url(meta));
+    let mut opf = format!("<dc:identifier id=\"pub-id\">{url}</dc:identifier>\n<dc:source>{url}</dc:source>\n");
     opf.push_str(&format!("<dc:title>{}</dc:title>\n", xml_escape(&meta.title)));
     opf.push_str(&format!("<dc:language>{}</dc:language>\n", xml_escape(lang(meta))));
     for (index, author) in meta.authors.iter().enumerate() {
@@ -137,17 +145,65 @@ fn opf_metadata(meta: &Metadata) -> String {
         opf.push_str(&format!("<dc:creator id=\"{id}\">{}</dc:creator>\n", xml_escape(&author.to_string())));
         opf.push_str(&format!("<meta refines=\"#{id}\" property=\"role\" scheme=\"marc:relators\">aut</meta>\n"));
     }
+    opf.push_str(&format!("<dc:publisher>{PUBLISHER}</dc:publisher>\n"));
+    opf.push_str(&format!("<dc:date>{}</dc:date>\n", iso_date(meta.published)));
     if let Some(summary) = &meta.summary {
         opf.push_str(&format!("<dc:description>{}</dc:description>\n", xml_escape(summary)));
     }
-    let subjects =
-        meta.fandoms.iter().map(|fandom| fandom.name.as_str()).chain(meta.tags.iter().map(|tag| tag.name.as_str()));
+    let (subjects, tags) = subjects_and_tags(meta);
     for subject in subjects {
         opf.push_str(&format!("<dc:subject>{}</dc:subject>\n", xml_escape(subject)));
     }
     opf.push_str(&format!("<meta property=\"dcterms:modified\">{}T00:00:00Z</meta>\n", iso_date(meta.last_modified)));
+    for (index, series) in meta.series.iter().enumerate() {
+        let id = format!("series-{}", index + 1);
+        opf.push_str(&format!(
+            "<meta property=\"belongs-to-collection\" id=\"{id}\">{}</meta>\n\
+             <meta refines=\"#{id}\" property=\"collection-type\">series</meta>\n\
+             <meta refines=\"#{id}\" property=\"group-position\">{}</meta>\n",
+            xml_escape(&series.name),
+            series.position
+        ));
+    }
+    if let Some(series) = meta.series.first() {
+        opf.push_str(&format!(
+            "<meta name=\"calibre:series\" content=\"{}\"/>\n<meta name=\"calibre:series_index\" content=\"{}\"/>\n",
+            xml_escape(&series.name),
+            series.position
+        ));
+    }
+    if !tags.is_empty() {
+        let json = serde_json::to_string(&tags).expect("a list of strings always serialises");
+        opf.push_str(&format!("<meta property=\"bookorbit:tags\">{}</meta>\n", xml_escape(&json)));
+    }
+    opf.push_str(&format!("<meta property=\"bookorbit:custom:ao3_work_id\">{}</meta>\n", meta.work_id));
     opf.push_str(&format!("<meta name=\"generator\" content=\"{APP_NAME}\"/>\n"));
     opf
+}
+
+/// Split fandoms and tags into `dc:subject` values and Book Orbit tags, in
+/// AO3 order. Each name appears once, in the first list it qualifies for.
+fn subjects_and_tags(meta: &Metadata) -> (Vec<&str>, Vec<&str>) {
+    let mut seen = HashSet::new();
+    let mut subjects = Vec::new();
+    let mut tags = Vec::new();
+    let relationships = meta.tags.iter().filter(|tag| tag.kind == TagKind::Relationship);
+    let promoted = meta
+        .fandoms
+        .iter()
+        .map(|fandom| fandom.name.as_str())
+        .chain(relationships.take(SUBJECT_RELATIONSHIPS).map(|tag| tag.name.as_str()));
+    for name in promoted {
+        if seen.insert(name) {
+            subjects.push(name);
+        }
+    }
+    for tag in &meta.tags {
+        if seen.insert(tag.name.as_str()) {
+            tags.push(tag.name.as_str());
+        }
+    }
+    (subjects, tags)
 }
 
 /// Build one chapter's display title and complete XHTML document.
@@ -254,7 +310,7 @@ fn xml_escape(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rawr_extract::models::{Author, ChapterCount, Fandom, Language, Metadata, Rating, SeriesPosition};
+    use rawr_extract::models::{Author, ChapterCount, Fandom, Language, Metadata, Rating, SeriesPosition, Tag};
     use std::str::FromStr;
     use time::{Date, Month};
 
@@ -441,6 +497,113 @@ mod tests {
         assert!(opf.contains("<dc:subject>Testing</dc:subject>"));
         assert!(opf.contains("<meta property=\"dcterms:modified\">2024-06-15T00:00:00Z</meta>"));
         assert!(opf.contains("<meta name=\"generator\" content=\"rawr\"/>"));
+        assert!(opf.contains("<dc:source>https://archiveofourown.org/works/12345</dc:source>"));
+        assert!(opf.contains("<dc:publisher>Archive of Our Own</dc:publisher>"));
+        assert!(opf.contains("<dc:date>2024-01-01</dc:date>"));
+        assert!(opf.contains("<meta property=\"bookorbit:custom:ao3_work_id\">12345</meta>"));
+        assert!(!opf.contains("bookorbit:tags"));
+        assert!(!opf.contains("calibre:series"));
+        assert!(!opf.contains("belongs-to-collection"));
+    }
+
+    fn tag(name: &str, kind: TagKind) -> Tag {
+        Tag { name: name.to_string(), kind }
+    }
+
+    fn relationships(count: usize) -> Vec<Tag> {
+        (1..=count).map(|n| tag(&format!("A/B{n}"), TagKind::Relationship)).collect()
+    }
+
+    #[rstest::rstest]
+    #[case(0, &["Testing"], &["Kate", "Fluff"])]
+    #[case(3, &["Testing", "A/B1", "A/B2", "A/B3"], &["Kate", "Fluff"])]
+    #[case(5, &["Testing", "A/B1", "A/B2", "A/B3"], &["A/B4", "A/B5", "Kate", "Fluff"])]
+    fn subjects_take_fandoms_and_first_three_relationships(
+        #[case] count: usize,
+        #[case] subjects: &[&str],
+        #[case] tags: &[&str],
+    ) {
+        let mut all = relationships(count);
+        all.push(tag("Kate", TagKind::Character));
+        all.push(tag("Fluff", TagKind::Freeform));
+        let meta = Metadata { tags: all, ..meta() };
+        let (actual_subjects, actual_tags) = subjects_and_tags(&meta);
+        assert_eq!(actual_subjects, subjects);
+        assert_eq!(actual_tags, tags);
+    }
+
+    #[test]
+    fn subjects_and_tags_deduplicate() {
+        let meta = Metadata {
+            fandoms: vec![Fandom { name: "Testing".to_string() }],
+            tags: vec![
+                tag("Testing", TagKind::Freeform),
+                tag("A/B", TagKind::Relationship),
+                tag("Kate", TagKind::Character),
+                tag("Kate", TagKind::Freeform),
+            ],
+            ..meta()
+        };
+        let (subjects, tags) = subjects_and_tags(&meta);
+        assert_eq!(subjects, ["Testing", "A/B"]);
+        assert_eq!(tags, ["Kate"]);
+    }
+
+    #[test]
+    fn opf_tags_are_escaped_json() {
+        let meta = Metadata {
+            tags: vec![
+                tag("Salt & \"Pepper\" <3", TagKind::Character),
+                tag("Fluff", TagKind::Freeform),
+            ],
+            ..meta()
+        };
+        let opf = opf_metadata(&meta);
+        assert!(opf.contains(
+            r#"<meta property="bookorbit:tags">[&quot;Salt &amp; \&quot;Pepper\&quot; &lt;3&quot;,&quot;Fluff&quot;]</meta>"#
+        ));
+    }
+
+    #[test]
+    fn opf_series_single() {
+        let meta = Metadata {
+            series: vec![SeriesPosition::new(9, "The Pantry & Co", 3)],
+            ..meta()
+        };
+        let opf = opf_metadata(&meta);
+        assert!(opf.contains(
+            "<meta property=\"belongs-to-collection\" id=\"series-1\">The Pantry &amp; Co</meta>\n\
+             <meta refines=\"#series-1\" property=\"collection-type\">series</meta>\n\
+             <meta refines=\"#series-1\" property=\"group-position\">3</meta>"
+        ));
+        assert!(opf.contains(
+            "<meta name=\"calibre:series\" content=\"The Pantry &amp; Co\"/>\n<meta name=\"calibre:series_index\" content=\"3\"/>"
+        ));
+    }
+
+    #[test]
+    fn opf_series_multiple_uses_first_for_calibre() {
+        let meta = Metadata {
+            series: vec![SeriesPosition::new(9, "First", 3), SeriesPosition::new(10, "Second", 7)],
+            ..meta()
+        };
+        let opf = opf_metadata(&meta);
+        assert!(opf.contains("<meta property=\"belongs-to-collection\" id=\"series-2\">Second</meta>"));
+        assert!(opf.contains("<meta refines=\"#series-2\" property=\"group-position\">7</meta>"));
+        assert_eq!(opf.matches("calibre:series\"").count(), 1);
+        assert!(opf.contains("<meta name=\"calibre:series\" content=\"First\"/>"));
+    }
+
+    #[test]
+    fn opf_title_and_author_escaped() {
+        let meta = Metadata {
+            title: "<Tea> & \"Biscuits\"".to_string(),
+            authors: vec![Author::new("user", Some("Salt & Co"))],
+            ..meta()
+        };
+        let opf = opf_metadata(&meta);
+        assert!(opf.contains("<dc:title>&lt;Tea&gt; &amp; &quot;Biscuits&quot;</dc:title>"));
+        assert!(opf.contains("<dc:creator id=\"creator-1\">Salt &amp; Co (user)</dc:creator>"));
     }
 
     #[test]

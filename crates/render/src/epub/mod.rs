@@ -248,11 +248,7 @@ fn title_page_body(meta: &Metadata) -> String {
     };
     body.push_str(&format!("<p class=\"byline\">by {}</p>\n", xml_escape(&byline)));
     if let Some(summary) = &meta.summary {
-        body.push_str("<div class=\"summary\">\n");
-        for paragraph in summary.split("\n\n").map(str::trim).filter(|p| !p.is_empty()) {
-            body.push_str(&format!("<p>{}</p>\n", xml_escape(paragraph)));
-        }
-        body.push_str("</div>\n");
+        body.push_str(&format!("<div class=\"summary\">\n{summary}\n</div>\n"));
     }
     body.push_str("<dl class=\"work-meta\">\n");
     let mut item = |term: &str, detail: String| {
@@ -419,12 +415,16 @@ mod tests {
     }
 
     #[test]
-    fn title_page_summary_split_into_paragraphs() {
+    fn title_page_summary_inserted_as_xhtml() {
         let body = title_page_body(&Metadata {
-            summary: Some("First paragraph.\n\nSecond & final.".to_string()),
+            summary: Some("<p>First <em>paragraph</em>.</p><p>Second &amp; final.</p>".to_string()),
             ..meta()
         });
-        assert!(body.contains("<div class=\"summary\">\n<p>First paragraph.</p>\n<p>Second &amp; final.</p>\n</div>"));
+        assert!(
+            body.contains(
+                "<div class=\"summary\">\n<p>First <em>paragraph</em>.</p><p>Second &amp; final.</p>\n</div>"
+            )
+        );
     }
 
     #[test]
@@ -485,7 +485,7 @@ mod tests {
     #[test]
     fn opf_metadata_fields() {
         let opf = opf_metadata(&Metadata {
-            summary: Some("Salt & pepper.".to_string()),
+            summary: Some("<p>Salt &amp; pepper.</p>".to_string()),
             last_modified: Date::from_calendar_date(2024, Month::June, 15).unwrap(),
             ..meta()
         });
@@ -493,7 +493,7 @@ mod tests {
         assert!(opf.contains("<dc:title>Tea &amp; Biscuits</dc:title>"));
         assert!(opf.contains("<dc:language>en</dc:language>"));
         assert!(opf.contains("<dc:creator id=\"creator-1\">zan</dc:creator>\n<meta refines=\"#creator-1\" property=\"role\" scheme=\"marc:relators\">aut</meta>"));
-        assert!(opf.contains("<dc:description>Salt &amp; pepper.</dc:description>"));
+        assert!(opf.contains("<dc:description>&lt;p&gt;Salt &amp;amp; pepper.&lt;/p&gt;</dc:description>"));
         assert!(opf.contains("<dc:subject>Testing</dc:subject>"));
         assert!(opf.contains("<meta property=\"dcterms:modified\">2024-06-15T00:00:00Z</meta>"));
         assert!(opf.contains("<meta name=\"generator\" content=\"rawr\"/>"));

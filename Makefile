@@ -31,6 +31,10 @@ check:
 	cargo check --workspace
 	cargo check -p rawr-web --no-default-features
 
+deploy-cli:
+	cargo deploy -p rawr-cli --all-features
+deploy-web: assets
+	cargo deploy -p rawr-web --all-features
+
 # A local release deploy must never embed a stale frontend.
-deploy: assets
-	cargo deploy -p rawr-web
+deploy: deploy-cli deploy-web

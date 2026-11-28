@@ -3,6 +3,7 @@ name = "rawr-reads"
 description = "Read log (history of read works) for rawr"
 authors.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 version.workspace = true
 

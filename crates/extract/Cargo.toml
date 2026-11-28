@@ -3,6 +3,7 @@ name = "rawr-extract"
 description = "HTML parsing and metadata extraction for AO3 work downloads"
 authors.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 version.workspace = true
 

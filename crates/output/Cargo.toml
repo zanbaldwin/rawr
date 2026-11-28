@@ -3,6 +3,7 @@ name = "rawr-output"
 description = "Output handling for rawr"
 authors.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 version.workspace = true
 

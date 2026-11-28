@@ -3,6 +3,7 @@ name = "rawr-web"
 description = "LAN web API + app for browsing your rawr library"
 authors.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 version.workspace = true
 

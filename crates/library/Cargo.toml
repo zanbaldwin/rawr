@@ -3,6 +3,7 @@ name = "rawr-library"
 description = ""
 authors.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 version.workspace = true
 

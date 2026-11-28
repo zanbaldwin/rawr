@@ -3,6 +3,7 @@ name = "rawr-cache"
 description = "SQLite cache database for rawr library metadata"
 authors.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 version.workspace = true
 

@@ -3,6 +3,7 @@ name = "rawr-app"
 description = "Shared configuration-to-runtime wiring for rawr binaries"
 authors.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 version.workspace = true
 

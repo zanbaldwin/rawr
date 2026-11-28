@@ -3,6 +3,7 @@ name = "rawr-config"
 description = "Configuration loading and validation for rawr"
 authors.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 version.workspace = true
 

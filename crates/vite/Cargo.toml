@@ -3,6 +3,7 @@ name = "vite-chunks"
 description = "Vite backend-integration manifests: importedChunks entry resolution and HTML tag emission"
 authors.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 version.workspace = true
 readme = "README.md"

@@ -3,6 +3,7 @@ name = "rawr-render"
 description = "Document rendering for AO3 HTML works"
 authors.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 version.workspace = true
 

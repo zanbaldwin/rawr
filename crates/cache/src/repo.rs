@@ -528,6 +528,25 @@ impl Repository {
         Ok(ids)
     }
 
+    /// List the distinct `(work_id, chapters_written, words)` of every
+    /// version that has a file in the given target, in that order.
+    pub async fn list_version_keys_for_target(&self, target: impl AsRef<str>) -> Result<Vec<(u64, u32, u64)>> {
+        let rows: Vec<(i64, i64, i64)> = sqlx::query_as(include_str!("../queries/list_version_keys_for_target.sql"))
+            .bind(target.as_ref())
+            .fetch_all(&self.pool)
+            .await
+            .or_raise(|| ErrorKind::Database)?;
+        rows.into_iter()
+            .map(|(work_id, chapters, words)| {
+                Ok((
+                    u64::try_from(work_id).or_raise(|| ErrorKind::InvalidData("work id"))?,
+                    u32::try_from(chapters).or_raise(|| ErrorKind::InvalidData("chapters written"))?,
+                    u64::try_from(words).or_raise(|| ErrorKind::InvalidData("words"))?,
+                ))
+            })
+            .collect()
+    }
+
     /* ============== *\
     |  Update Methods  |
     \* ============== */
@@ -1583,5 +1602,29 @@ mod tests {
         set_compression(&repo, "file.html.bz2", "nonsense").await;
 
         assert!(repo.list_works_for_target(DEFAULT_TARGET).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn test_list_version_keys_for_target() {
+        let repo = make_repository().await;
+        let date = Date::from_calendar_date(2024, time::Month::January, 15).unwrap();
+        let versions = [
+            ("hash_100a", 100, 500, ChapterCount::new(3, None), DEFAULT_TARGET),
+            ("hash_100b", 100, 1000, ChapterCount::new(5, Some(5)), DEFAULT_TARGET),
+            ("hash_100c", 100, 500, ChapterCount::new(3, None), DEFAULT_TARGET),
+            ("hash_50", 50, 200, ChapterCount::new(1, Some(1)), DEFAULT_TARGET),
+            ("hash_300", 300, 900, ChapterCount::new(2, None), "other"),
+        ];
+        for (hash, work_id, words, chapters, target) in versions {
+            let version = make_test_version_with(work_id, hash, "Work", date, words, chapters);
+            let file = make_test_file_with(target, &format!("{hash}.html.bz2"), hash, UtcDateTime::now());
+            repo.upsert(&file, &version).await.unwrap();
+        }
+        if let Some(disabled) = disabled_format() {
+            set_compression(&repo, "hash_50.html.bz2", disabled).await;
+        }
+
+        let keys = repo.list_version_keys_for_target(DEFAULT_TARGET).await.unwrap();
+        assert_eq!(vec![(50, 1, 200), (100, 3, 500), (100, 5, 1000)], keys);
     }
 }

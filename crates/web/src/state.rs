@@ -2,6 +2,7 @@
 
 use crate::error::{ErrorKind, Result};
 use crate::index::IndexCache;
+use crate::versions::VersionsCache;
 use exn::{OptionExt, ResultExt};
 use rawr_app::BackendPurpose;
 use rawr_cache::Repository;
@@ -45,6 +46,7 @@ pub struct Inner {
     pub fandoms: FandomConfig,
     pub dry_run: bool,
     pub index: IndexCache,
+    pub versions: VersionsCache,
     /// Single-entry render cache keyed `"{cid}-{renderer version}"` —
     /// Safari's range probe re-requests the same EPUB immediately.
     pub epub_cache: tokio::sync::RwLock<Option<(String, axum::body::Bytes)>>,
@@ -89,6 +91,7 @@ impl AppState {
             fandoms: config.fandoms.clone(),
             dry_run,
             index: IndexCache::new(),
+            versions: VersionsCache::default(),
             epub_cache: tokio::sync::RwLock::new(None),
             scan: crate::handlers::scan::ScanTracker::default(),
             reads,

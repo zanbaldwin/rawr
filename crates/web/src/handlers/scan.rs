@@ -131,5 +131,6 @@ async fn run_scan(state: &AppState) {
     if status.changed > 0 && !state.dry_run {
         // New metadata in the cache: the next index request must rebuild.
         state.index.bump_generation();
+        state.versions.bump_generation();
     }
 }

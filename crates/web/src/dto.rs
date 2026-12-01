@@ -32,6 +32,9 @@ type File = FileInfo<Processed>;
 /// payloads with an unexpected value and re-syncs.
 pub const INDEX_FORMAT: u32 = 1;
 
+/// Bump when the `/versions` wire shape changes incompatibly.
+pub const VERSIONS_FORMAT: u32 = 1;
+
 #[cfg(feature = "ts")]
 use ts_rs::TS;
 
@@ -856,11 +859,34 @@ impl ReadEventDto {
 #[derive(Clone, Debug, Serialize)]
 #[cfg_attr(feature = "ts", derive(TS), ts(export))]
 pub struct VersionKeys {
+    pub format: u32,
     /// Change token; equals the endpoint's ETag payload.
     pub snapshot: String,
     pub work_id: Vec<u32>,
     pub chapters: Vec<u32>,
     pub words: Vec<u32>,
+}
+
+impl VersionKeys {
+    /// Build from [`Repository::list_version_keys_for_target`] output.
+    /// Leaves `snapshot` empty, like [`LibraryIndex::build`].
+    ///
+    /// [`Repository::list_version_keys_for_target`]: rawr_cache::Repository::list_version_keys_for_target
+    pub fn build(keys: &[(u64, u32, u64)]) -> Result<Self> {
+        let mut dto = Self {
+            format: VERSIONS_FORMAT,
+            snapshot: String::new(),
+            work_id: Vec::with_capacity(keys.len()),
+            chapters: Vec::with_capacity(keys.len()),
+            words: Vec::with_capacity(keys.len()),
+        };
+        for &(work_id, chapters, words) in keys {
+            dto.work_id.push(u32::try_from(work_id).or_raise(|| ErrorKind::Index)?);
+            dto.chapters.push(chapters);
+            dto.words.push(u32::try_from(words).or_raise(|| ErrorKind::Index)?);
+        }
+        Ok(dto)
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

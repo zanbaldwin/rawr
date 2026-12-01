@@ -66,11 +66,31 @@ impl Encoding {
 
     /// Strong validators are per-representation, so the ETag carries the
     /// encoding.
-    fn etag_suffix(self) -> &'static str {
+    pub(crate) fn etag_suffix(self) -> &'static str {
         match self {
             Self::Identity => "id",
             Self::Gzip => "gz",
             Self::Brotli => "br",
+        }
+    }
+
+    /// Encode `body` for this representation, at the same levels as the index.
+    pub(crate) fn compress(self, body: &[u8]) -> std::io::Result<Vec<u8>> {
+        match self {
+            Self::Identity => Ok(body.to_vec()),
+            Self::Gzip => {
+                let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::new(6));
+                gzip.write_all(body)?;
+                gzip.finish()
+            },
+            Self::Brotli => {
+                let mut out = Vec::new();
+                {
+                    let mut writer = brotli::CompressorWriter::new(&mut out, 4096, 5, 22);
+                    writer.write_all(body)?;
+                }
+                Ok(out)
+            },
         }
     }
 }

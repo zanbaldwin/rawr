@@ -15,3 +15,4 @@ pub mod index;
 pub mod routes;
 pub mod serve;
 pub mod state;
+pub mod versions;

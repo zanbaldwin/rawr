@@ -75,6 +75,7 @@ pub async fn upload(
     if changed && !state.dry_run {
         // Server-initiated change must never rely on tier-1 aggregates.
         state.index.bump_generation();
+        state.versions.bump_generation();
     }
     // Informational: the still-current snapshot when nothing changed,
     // empty when the client should re-sync.

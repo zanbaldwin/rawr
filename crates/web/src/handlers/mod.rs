@@ -6,6 +6,7 @@ pub mod reads;
 pub mod scan;
 pub mod stats;
 pub mod upload;
+pub mod versions;
 pub mod works;
 
 use crate::dto::ApiMeta;

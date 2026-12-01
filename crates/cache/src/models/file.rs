@@ -15,6 +15,13 @@ pub(crate) struct FileRow {
     pub(crate) content_hash: String,
     pub(crate) discovered_at: i64,
 }
+impl FileRow {
+    pub(crate) fn has_disabled_compression(&self) -> bool {
+        self.compression
+            .parse::<Compression>()
+            .is_err_and(|e| matches!(&*e, rawr_compress::error::ErrorKind::DisabledFormat(_)))
+    }
+}
 impl TryFrom<&File> for FileRow {
     type Error = Error;
     fn try_from(file: &File) -> Result<Self, Self::Error> {

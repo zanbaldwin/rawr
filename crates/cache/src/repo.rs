@@ -81,6 +81,33 @@ pub enum ExistenceResult {
     LocatedElsewhere(File, Version),
 }
 
+fn readable_full(mut rows: Vec<FullJoinRow>) -> Vec<FullJoinRow> {
+    let before = rows.len();
+    rows.retain(|row| !row.file.has_disabled_compression());
+    warn_skipped(before - rows.len());
+    rows
+}
+
+fn readable_left(mut rows: Vec<LeftJoinRow>) -> Vec<LeftJoinRow> {
+    let mut skipped = 0;
+    for row in &mut rows {
+        if row.file.as_ref().is_some_and(FileRow::has_disabled_compression) {
+            row.file = None;
+            skipped += 1;
+        }
+    }
+    warn_skipped(skipped);
+    rows
+}
+
+fn warn_skipped(skipped: usize) {
+    if skipped > 0 {
+        tracing::warn!(
+            "skipped {skipped} files in a compression format this build does not include; rebuild with that feature to read them"
+        );
+    }
+}
+
 fn group_by_version<F: Into<Option<File>>>(
     rows: impl IntoIterator<Item = Result<(F, Version)>>,
 ) -> Result<Vec<VersionResult>> {
@@ -268,7 +295,7 @@ impl Repository {
             .fetch_all(&self.pool)
             .await
             .or_raise(|| ErrorKind::Database)?;
-        rows.into_iter().map(|r| r.try_into()).collect()
+        readable_full(rows).into_iter().map(|r| r.try_into()).collect()
     }
 
     /// Get all files and their versions matching a file hash across all storage targets.
@@ -284,7 +311,7 @@ impl Repository {
             .fetch_all(&self.pool)
             .await
             .or_raise(|| ErrorKind::Database)?;
-        rows.into_iter().map(|r| r.try_into()).collect()
+        readable_full(rows).into_iter().map(|r| r.try_into()).collect()
     }
 
     /// Get a version and all files that reference it by content hash.
@@ -302,7 +329,7 @@ impl Repository {
         if rows.is_empty() {
             return Ok(None);
         }
-        let pairs = rows.into_iter().map(|r| r.try_into());
+        let pairs = readable_left(rows).into_iter().map(|r| r.try_into());
         Ok(group_by_version(pairs)?.into_iter().next())
     }
 
@@ -320,7 +347,7 @@ impl Repository {
             .fetch_all(&self.pool)
             .await
             .or_raise(|| ErrorKind::Database)?;
-        let pairs = rows.into_iter().map(|r| r.try_into());
+        let pairs = readable_left(rows).into_iter().map(|r| r.try_into());
         let mut map = group_by_version(pairs)?;
         // TODO: If Ordering::Less the correct value? Or Greater? I should write some tests for that... eventually...
         map.sort_by(|(a, _), (b, _)| b.partial_cmp(a).unwrap_or(Ordering::Less));
@@ -364,7 +391,7 @@ impl Repository {
             .fetch_all(&self.pool)
             .await
             .or_raise(|| ErrorKind::Database)?;
-        let pairs = rows.into_iter().map(|r| r.try_into());
+        let pairs = readable_full(rows).into_iter().map(|r| r.try_into());
         group_by_version(pairs)
     }
 
@@ -383,7 +410,7 @@ impl Repository {
             .fetch_all(&self.pool)
             .await
             .or_raise(|| ErrorKind::Database)?;
-        let pairs = rows.into_iter().map(|r| r.try_into());
+        let pairs = readable_full(rows).into_iter().map(|r| r.try_into());
         group_by_work(pairs)
     }
 
@@ -399,7 +426,7 @@ impl Repository {
             .fetch_all(&self.pool)
             .await
             .or_raise(|| ErrorKind::Database)?;
-        let pairs = rows.into_iter().map(|r| r.try_into());
+        let pairs = readable_full(rows).into_iter().map(|r| r.try_into());
         group_by_work(pairs)
     }
 
@@ -442,7 +469,7 @@ impl Repository {
             .fetch_all(&self.pool)
             .await
             .or_raise(|| ErrorKind::Database)?;
-        rows.into_iter().map(|r| r.try_into()).collect()
+        readable_full(rows).into_iter().map(|r| r.try_into()).collect()
     }
 
     /// List all file paths for a specific target.
@@ -469,7 +496,7 @@ impl Repository {
             .fetch_all(&self.pool)
             .await
             .or_raise(|| ErrorKind::Database)?;
-        rows.into_iter().map(|r| r.try_into()).collect::<Result<Vec<_>>>()
+        readable_full(rows).into_iter().map(|r| r.try_into()).collect::<Result<Vec<_>>>()
     }
 
     /// List all distinct work IDs in the database.
@@ -1427,5 +1454,134 @@ mod tests {
         println!("rough JSON total:  {:>10} B (strings + ids + numeric + refs)", strings + ids + numeric + refs);
         println!("without summaries: {:>10} B", strings - summaries + ids + numeric + refs);
         db.close().await;
+    }
+
+    fn disabled_format() -> Option<&'static str> {
+        ["brotli", "bzip3", "xz", "zstd"].into_iter().find(|name| {
+            name.parse::<Compression>()
+                .is_err_and(|e| matches!(&*e, rawr_compress::error::ErrorKind::DisabledFormat(_)))
+        })
+    }
+
+    async fn set_compression(repo: &Repository, path: &str, compression: &str) {
+        sqlx::query("UPDATE files SET compression = ? WHERE path = ?")
+            .bind(compression)
+            .bind(path)
+            .execute(&repo.pool)
+            .await
+            .unwrap();
+    }
+
+    async fn insert_mixed_and_disabled_versions(repo: &Repository, disabled: &str) {
+        let mixed = make_test_version(12345, "content_mixed");
+        let readable = make_test_file_with(DEFAULT_TARGET, "mixed.html.bz2", "content_mixed", UtcDateTime::now());
+        let unreadable = make_test_file_with(DEFAULT_TARGET, "mixed-copy.html.bz2", "content_mixed", UtcDateTime::now());
+        repo.upsert(&readable, &mixed).await.unwrap();
+        repo.upsert(&unreadable, &mixed).await.unwrap();
+        set_compression(repo, "mixed-copy.html.bz2", disabled).await;
+
+        let only = make_test_version(12345, "content_only");
+        let file = make_test_file_with(DEFAULT_TARGET, "only.html.bz2", "content_only", UtcDateTime::now());
+        repo.upsert(&file, &only).await.unwrap();
+        set_compression(repo, "only.html.bz2", disabled).await;
+    }
+
+    #[tokio::test]
+    async fn test_list_works_for_target_skips_disabled_compression() {
+        let Some(disabled) = disabled_format() else { return };
+        let repo = make_repository().await;
+        let a = make_test_version(111, "content_a");
+        let a_file = make_test_file_with(DEFAULT_TARGET, "a.html.bz2", "content_a", UtcDateTime::now());
+        repo.upsert(&a_file, &a).await.unwrap();
+        set_compression(&repo, "a.html.bz2", disabled).await;
+        let b = make_test_version(222, "content_b");
+        let b_file1 = make_test_file_with(DEFAULT_TARGET, "b1.html.bz2", "content_b", UtcDateTime::now());
+        let b_file2 = make_test_file_with(DEFAULT_TARGET, "b2.html.bz2", "content_b", UtcDateTime::now());
+        repo.upsert(&b_file1, &b).await.unwrap();
+        repo.upsert(&b_file2, &b).await.unwrap();
+        set_compression(&repo, "b2.html.bz2", disabled).await;
+
+        let works = repo.list_works_for_target(DEFAULT_TARGET).await.unwrap();
+        assert_eq!(1, works.len());
+        let (work_id, versions) = &works[0];
+        assert_eq!(222, *work_id);
+        assert_eq!(1, versions.len());
+        assert_eq!(1, versions[0].1.len());
+        assert_eq!("b1.html.bz2", versions[0].1[0].path.to_string());
+    }
+
+    #[tokio::test]
+    async fn test_get_by_work_id_hides_disabled_compression() {
+        let Some(disabled) = disabled_format() else { return };
+        let repo = make_repository().await;
+        insert_mixed_and_disabled_versions(&repo, disabled).await;
+
+        let versions = repo.get_by_work_id(12345).await.unwrap();
+        assert_eq!(2, versions.len());
+        let mixed = versions.iter().find(|(v, _)| v.hash == "content_mixed").unwrap();
+        assert_eq!(1, mixed.1.len());
+        assert_eq!("mixed.html.bz2", mixed.1[0].path.to_string());
+        let only = versions.iter().find(|(v, _)| v.hash == "content_only").unwrap();
+        assert!(only.1.is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_get_by_content_hash_hides_disabled_compression() {
+        let Some(disabled) = disabled_format() else { return };
+        let repo = make_repository().await;
+        insert_mixed_and_disabled_versions(&repo, disabled).await;
+
+        let (_, files) = repo.get_by_content_hash("content_mixed").await.unwrap().unwrap();
+        assert_eq!(1, files.len());
+        assert_eq!("mixed.html.bz2", files[0].path.to_string());
+        let (_, files) = repo.get_by_content_hash("content_only").await.unwrap().unwrap();
+        assert!(files.is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_listings_and_file_hash_lookups_hide_disabled_compression() {
+        let Some(disabled) = disabled_format() else { return };
+        let repo = make_repository().await;
+        insert_mixed_and_disabled_versions(&repo, disabled).await;
+
+        let files = repo.list_files_for_target(DEFAULT_TARGET).await.unwrap();
+        assert_eq!(1, files.len());
+        assert_eq!("mixed.html.bz2", files[0].0.path.to_string());
+
+        let versions = repo.list_versions_for_target(DEFAULT_TARGET).await.unwrap();
+        assert_eq!(1, versions.len());
+        assert_eq!("content_mixed", versions[0].0.hash);
+        assert_eq!(1, versions[0].1.len());
+
+        let works = repo.list_recent_works_for_target(DEFAULT_TARGET, 10).await.unwrap();
+        assert_eq!(1, works.len());
+        assert_eq!(1, works[0].1.len());
+        assert_eq!(1, works[0].1[0].1.len());
+
+        assert_eq!(1, repo.list_recent_files(10).await.unwrap().len());
+
+        assert_eq!(1, repo.get_by_target_file_hash(DEFAULT_TARGET, "mixed.html.bz2").await.unwrap().len());
+        assert!(repo.get_by_target_file_hash(DEFAULT_TARGET, "mixed-copy.html.bz2").await.unwrap().is_empty());
+        assert!(repo.get_by_file_hash_across_targets("only.html.bz2").await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_get_by_target_path_still_errors_on_disabled_compression() {
+        let Some(disabled) = disabled_format() else { return };
+        let repo = make_repository().await;
+        insert_mixed_and_disabled_versions(&repo, disabled).await;
+
+        assert!(repo.get_by_target_path(DEFAULT_TARGET, "only.html.bz2").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn test_unknown_compression_still_errors() {
+        let repo = make_repository().await;
+        let version = make_test_version(12345, "content_abc");
+        let file = make_test_file_with(DEFAULT_TARGET, "file.html.bz2", "content_abc", UtcDateTime::now());
+        repo.upsert(&file, &version).await.unwrap();
+        set_compression(&repo, "file.html.bz2", "nonsense").await;
+
+        assert!(repo.list_works_for_target(DEFAULT_TARGET).await.is_err());
     }
 }

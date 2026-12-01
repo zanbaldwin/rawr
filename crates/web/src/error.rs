@@ -27,6 +27,11 @@ pub enum ErrorKind {
     /// The requested work/version is not in the library.
     #[display("that work is not in your library")]
     NotFound,
+    /// The version is known, but none of its files can be read.
+    #[display(
+        "none of this version's files can be read: they are missing from storage or use a compression format this build does not include"
+    )]
+    Unreadable,
     /// The request could not be understood.
     #[display("the request could not be understood: {_0}")]
     BadRequest(#[error(not(source))] &'static str),
@@ -71,7 +76,7 @@ impl ErrorKind {
     /// HTTP status this kind maps to.
     pub fn status(&self) -> StatusCode {
         match self {
-            Self::NotFound | Self::ReadNotFound => StatusCode::NOT_FOUND,
+            Self::NotFound | Self::Unreadable | Self::ReadNotFound => StatusCode::NOT_FOUND,
             Self::BadRequest(_) => StatusCode::BAD_REQUEST,
             Self::Unsupported => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
@@ -85,6 +90,7 @@ impl ErrorKind {
     pub fn slug(&self) -> &'static str {
         match self {
             Self::NotFound => "not_found",
+            Self::Unreadable => "unreadable",
             Self::BadRequest(_) => "bad_request",
             Self::Unsupported => "unsupported",
             Self::TooLarge => "too_large",

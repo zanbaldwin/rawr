@@ -159,7 +159,7 @@ async fn rendered(state: &AppState, version: &Version, files: &[File]) -> std::r
             break;
         }
     }
-    let file = selected.ok_or_raise(|| ErrorKind::NotFound)?;
+    let file = selected.ok_or_raise(|| ErrorKind::Unreadable)?;
 
     let compressed = state.library.read(&file.path).await.or_raise(|| ErrorKind::Storage)?;
     let html = file.compression.decompress(&compressed).or_raise(|| ErrorKind::Storage)?;

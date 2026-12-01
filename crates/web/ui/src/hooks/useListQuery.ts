@@ -5,7 +5,7 @@ import { useDeferredValue, useMemo } from "react";
 import { fandomCounts, readMask, runQuery } from "../data/query";
 import { DEFAULT_QUERY } from "../types";
 import type { Library, Query, SortKey } from "../types";
-import type { LanguageEntry } from "../types/generated/LanguageEntry";
+import type { LanguageEntry } from "@rawr/types/LanguageEntry";
 import { useReads } from "./useSync";
 
 const SORTS: SortKey[] = ["recent", "title", "words", "updated"];

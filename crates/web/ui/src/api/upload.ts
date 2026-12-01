@@ -1,7 +1,7 @@
 // One XHR per file: fetch has no upload-progress events and Safari lacks
 // request-body streaming, so this is the app's only justified XHR.
 
-import type { UploadResponse } from "../types/generated/UploadResponse";
+import type { UploadResponse } from "@rawr/types/UploadResponse";
 
 export function uploadFile(file: File, onProgress: (fraction: number) => void): Promise<UploadResponse> {
   return new Promise((resolve, reject) => {

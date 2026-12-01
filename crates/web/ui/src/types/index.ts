@@ -1,11 +1,11 @@
-// Hand-written in-memory types. `types/generated/` is the wire format and
+// Hand-written in-memory types. `@rawr/types` is the wire format and
 // Rust owns it; these are the decoded, typed-array-backed shapes that have
 // no Rust counterpart.
 
-import type { AuthorEntry } from "./generated/AuthorEntry";
-import type { EnumTables } from "./generated/EnumTables";
-import type { LanguageEntry } from "./generated/LanguageEntry";
-import type { SeriesEntry } from "./generated/SeriesEntry";
+import type { AuthorEntry } from "@rawr/types/AuthorEntry";
+import type { EnumTables } from "@rawr/types/EnumTables";
+import type { LanguageEntry } from "@rawr/types/LanguageEntry";
+import type { SeriesEntry } from "@rawr/types/SeriesEntry";
 
 /** Compressed sparse rows: row i's values are `values[offsets[i]..offsets[i+1]]`. */
 export interface Csr {

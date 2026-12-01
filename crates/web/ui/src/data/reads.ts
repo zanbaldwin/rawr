@@ -7,8 +7,8 @@
 
 import { createStore } from "../store";
 import type { Store } from "../store";
-import type { ReadEventDto } from "../types/generated/ReadEventDto";
-import type { ReadLogDto } from "../types/generated/ReadLogDto";
+import type { ReadEventDto } from "@rawr/types/ReadEventDto";
+import type { ReadLogDto } from "@rawr/types/ReadLogDto";
 import type { CacheStore } from "./cache";
 import type { SyncState } from "./sync";
 

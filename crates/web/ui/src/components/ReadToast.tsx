@@ -7,7 +7,7 @@ import { isoToDays } from "../data/reads";
 import { formatDay } from "../format";
 import { useStore } from "../hooks/useStore";
 import { createStore } from "../store";
-import type { ReadEventDto } from "../types/generated/ReadEventDto";
+import type { ReadEventDto } from "@rawr/types/ReadEventDto";
 
 interface ToastState {
   event: ReadEventDto | null;

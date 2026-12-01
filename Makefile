@@ -24,7 +24,7 @@ ui-check: require-node
 	$(NPM) run test
 
 # Regenerate the committed TypeScript bindings; CI-style drift check:
-# `make types && git diff --exit-code -- crates/web/ui/src/types/generated`
+# `make types && git diff --exit-code -- crates/web/types`
 types:
 	cargo test -p rawr-web --features ts
 

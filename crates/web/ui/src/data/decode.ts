@@ -3,7 +3,7 @@
 // (a CSR off-by-one silently drops works from results, and nobody will
 // notice by eye — that's why this module is the most-tested in the app).
 
-import type { LibraryIndex } from "../types/generated/LibraryIndex";
+import type { LibraryIndex } from "@rawr/types/LibraryIndex";
 import type { Csr, Library, SeriesCsr } from "../types";
 
 /** Bump whenever this module's output shape changes; cached copies with

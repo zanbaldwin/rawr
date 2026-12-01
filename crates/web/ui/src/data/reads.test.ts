@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createStore } from "../store";
-import type { ReadLogDto } from "../types/generated/ReadLogDto";
+import type { ReadLogDto } from "@rawr/types/ReadLogDto";
 import { memoryBacked } from "./cache";
 import { READS_SCHEMA, createReads, followSync, isoToDays, localToday, summarise } from "./reads";
 import type { ReadsDeps } from "./reads";

@@ -1,7 +1,7 @@
 // Shared synthetic payload for tests. Lives outside the .test files so
 // importing it does not re-register another file's test suites.
 
-import type { LibraryIndex } from "../types/generated/LibraryIndex";
+import type { LibraryIndex } from "@rawr/types/LibraryIndex";
 
 /** A small but structurally complete payload. */
 export function syntheticIndex(): LibraryIndex {

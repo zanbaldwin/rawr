@@ -9,7 +9,7 @@
 import { createStore } from "../store";
 import type { Store } from "../store";
 import type { Library } from "../types";
-import type { LibraryIndex } from "../types/generated/LibraryIndex";
+import type { LibraryIndex } from "@rawr/types/LibraryIndex";
 import type { CacheStore } from "./cache";
 import { SCHEMA, decode } from "./decode";
 

@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { uploadAll, uploadFile } from "../api/upload";
 import { sync } from "../data/instance";
 import { useSyncState } from "../hooks/useSync";
-import type { UploadOutcome } from "../types/generated/UploadOutcome";
+import type { UploadOutcome } from "@rawr/types/UploadOutcome";
 
 type JobState =
   | { phase: "queued" }

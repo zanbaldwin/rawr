@@ -4,9 +4,9 @@ import type { ReadSummary } from "../data/reads";
 import { formatBytes, formatChapters, formatDay, formatNumber, formatWords } from "../format";
 import { useReads, useSyncState } from "../hooks/useSync";
 import type { Library } from "../types";
-import type { ApiError } from "../types/generated/ApiError";
-import type { ExportResponse } from "../types/generated/ExportResponse";
-import type { WorkDetail } from "../types/generated/WorkDetail";
+import type { ApiError } from "@rawr/types/ApiError";
+import type { ExportResponse } from "@rawr/types/ExportResponse";
+import type { WorkDetail } from "@rawr/types/WorkDetail";
 
 interface Props {
   library: Library;

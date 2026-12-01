@@ -849,6 +849,62 @@ impl ReadEventDto {
     }
 }
 
+/* ======= *\
+|  Addon    |
+\* ======= */
+
+#[derive(Clone, Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct VersionKeys {
+    /// Change token; equals the endpoint's ETag payload.
+    pub snapshot: String,
+    pub work_id: Vec<u32>,
+    pub chapters: Vec<u32>,
+    pub words: Vec<u32>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct Observation {
+    /// UUIDv7, made by the client.
+    pub id: String,
+    pub work_id: u32,
+    /// Unix seconds.
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub observed_at: i64,
+    pub url: String,
+    pub title: String,
+    pub authors: Vec<String>,
+    pub fandoms: Vec<String>,
+    pub rating: Option<String>,
+    pub language: Option<String>,
+    pub words: Option<u32>,
+    pub chapters_written: Option<u32>,
+    pub chapters_total: Option<u32>,
+    pub kudos: Option<u32>,
+    pub bookmarks: Option<u32>,
+    pub comments: Option<u32>,
+    pub hits: Option<u32>,
+    pub completed: Option<bool>,
+    /// `YYYY-MM-DD`.
+    pub published: Option<String>,
+    /// `YYYY-MM-DD`.
+    pub updated: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct ObservationBatch {
+    pub observations: Vec<Observation>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct ObservationsReceipt {
+    pub accepted: u32,
+    pub duplicates: u32,
+}
+
 /* ========= *\
 |  Encoding   |
 \* ========= */

@@ -4,7 +4,7 @@ import type { NamedCount } from "../data/stats";
 import { formatBytes, formatNumber, formatWords } from "../format";
 import { useReads, useSyncState } from "../hooks/useSync";
 import type { Library } from "../types";
-import type { StorageStatsDto } from "../types/generated/StorageStatsDto";
+import type { StorageStatsDto } from "@rawr/types/StorageStatsDto";
 
 interface Props {
   library: Library;

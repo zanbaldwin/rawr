@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { sync } from "../data/instance";
 import { formatAge, formatBytes, formatNumber } from "../format";
 import { useLibrary, useSyncState } from "../hooks/useSync";
-import type { ScanStatusDto } from "../types/generated/ScanStatusDto";
+import type { ScanStatusDto } from "@rawr/types/ScanStatusDto";
 
 /** Sync state, storage, and the escape hatch for "it's showing stale
  * data": clear everything and refetch. */

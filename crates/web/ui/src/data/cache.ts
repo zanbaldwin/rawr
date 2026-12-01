@@ -4,7 +4,7 @@
 // the app degrades to "always first-run" rather than a white screen.
 
 import type { Library } from "../types";
-import type { ReadLogDto } from "../types/generated/ReadLogDto";
+import type { ReadLogDto } from "@rawr/types/ReadLogDto";
 import { deleteDb, kvGet, kvPut, openDb } from "./idb";
 
 export interface CachedMeta {

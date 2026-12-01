@@ -19,9 +19,8 @@ use std::sync::Arc;
 
 #[tokio::main]
 async fn main() -> Result<ExitCode> {
-    init_tracing();
-
     let cli = Cli::parse();
+    init_tracing(is_server(&cli));
     let output = Arc::new(PrintingOutput::new(cli.color, cli.verbose, cli.quiet));
 
     // Init runs before context building (no config required).
@@ -49,6 +48,8 @@ async fn main() -> Result<ExitCode> {
         #[cfg(feature = "_render")]
         Commands::Export(command) => command.execute(&mut context).await?,
         Commands::Stats(command) => command.execute(&mut context).await?,
+        #[cfg(feature = "web")]
+        Commands::Serve(command) => command.execute(&mut context).await?,
     };
 
     context.shutdown().await;
@@ -71,18 +72,36 @@ fn print_context(ctx: &AppContext, warnings: &[ConstraintViolation]) {
     ctx.output.print_to(Pipe::Err, &Line::empty());
 }
 
-fn init_tracing() {
-    let filter = tracing_subscriber::EnvFilter::builder()
+#[cfg(feature = "web")]
+fn is_server(cli: &Cli) -> bool {
+    matches!(cli.command, Some(Commands::Serve(_)))
+}
+
+#[cfg(not(feature = "web"))]
+fn is_server(_: &Cli) -> bool {
+    false
+}
+
+/// A long-running server keeps timestamps and its own info logs: "when"
+/// matters there.
+fn init_tracing(server: bool) {
+    let mut filter = tracing_subscriber::EnvFilter::builder()
         .with_default_directive("error".parse().unwrap())
         .from_env_lossy()
         .add_directive("rawr=warn".parse().unwrap())
         .add_directive("html5ever=warn".parse().unwrap());
+    if server {
+        filter = filter.add_directive("rawr_web=info".parse().unwrap());
+    }
     let with_ansi = PrintingOutput::term_has_colour(&Term::stderr(), &clap::ColorChoice::Auto);
-    tracing_subscriber::fmt()
-        .without_time()
+    let subscriber = tracing_subscriber::fmt()
         .with_ansi(with_ansi)
         .with_writer(std::io::stderr)
         .with_env_filter(filter)
-        .with_target(true)
-        .init();
+        .with_target(true);
+    if server {
+        subscriber.init();
+    } else {
+        subscriber.without_time().init();
+    }
 }

@@ -47,6 +47,7 @@ rawr-output = { path = "crates/output", default-features = false }
 rawr-reads = { path = "crates/reads", default-features = false }
 rawr-render = { path = "crates/render", default-features = false }
 rawr-storage = { path = "crates/storage", default-features = false }
+rawr-web = { path = "crates/web", default-features = false }
 rawr-xhtml = { path = "crates/xhtml", default-features = false }
 regex = { version = "^1.12", default-features = false }
 rslug = "^0.3"
@@ -92,14 +93,15 @@ xz = ["rawr-compress/xz"]
 zstd = ["rawr-compress/zstd"]
 all-compress = ["brotli", "bzip3", "xz", "zstd"]
 _sync = []
-s3 = ["_sync", "rawr-storage/s3", "rawr-app/s3"]
+s3 = ["_sync", "rawr-storage/s3", "rawr-app/s3", "rawr-web?/s3"]
 _render = ["dep:rawr-render", "rawr-app/render"]
 pdf = ["_render", "rawr-render/pdf", "rawr-render/metadata"]
 epub = ["_render", "rawr-render/epub"]
+web = ["dep:rawr-web"]
 
 [dependencies]
 async-stream = { workspace = true }
-clap = { workspace = true, features = ["derive"] }
+clap = { workspace = true, features = ["derive", "env"] }
 console = { workspace = true }
 dialoguer = { workspace = true }
 directories = { workspace = true }
@@ -117,6 +119,7 @@ rawr-output = { workspace = true, features = ["progress", "confirm"] }
 rawr-reads = { workspace = true }
 rawr-render = { workspace = true, optional = true }
 rawr-storage = { workspace = true }
+rawr-web = { workspace = true, optional = true }
 similar = { workspace = true }
 time = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "fs"] }

@@ -13,4 +13,5 @@ pub mod error;
 pub mod handlers;
 pub mod index;
 pub mod routes;
+pub mod serve;
 pub mod state;

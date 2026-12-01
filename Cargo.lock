@@ -2690,6 +2690,7 @@ dependencies = [
  "rawr-reads",
  "rawr-render",
  "rawr-storage",
+ "rawr-web",
  "similar",
  "tempfile",
  "time",
@@ -2843,7 +2844,6 @@ dependencies = [
  "axum",
  "blake3",
  "brotli",
- "clap",
  "derive_more",
  "exn",
  "flate2",
@@ -2865,7 +2865,6 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
- "tracing-subscriber",
  "ts-rs",
  "vite-chunks",
 ]

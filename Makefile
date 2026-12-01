@@ -1,6 +1,7 @@
 # Build orchestration for the two-toolchain reality: cargo owns the
 # binaries, npm owns crates/web/ui. Cargo never shells out to npm — a
-# release build of rawr-web *fails* if `make assets` hasn't run.
+# release build of rawr with the `web` feature *fails* if `make assets`
+# hasn't run.
 
 NPM := npm --prefix crates/web/ui
 
@@ -31,10 +32,6 @@ check:
 	cargo check --workspace
 	cargo check -p rawr-web --no-default-features
 
-deploy-cli:
-	cargo deploy -p rawr-cli --all-features
-deploy-web: assets
-	cargo deploy -p rawr-web --all-features
-
 # A local release deploy must never embed a stale frontend.
-deploy: deploy-cli deploy-web
+deploy: assets
+	cargo deploy -p rawr-cli --all-features

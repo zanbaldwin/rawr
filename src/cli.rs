@@ -4,6 +4,8 @@ use crate::command::ImportCommand;
 use crate::command::InitCommand;
 use crate::command::OrganizeCommand;
 use crate::command::ScanCommand;
+#[cfg(feature = "web")]
+use crate::command::ServeCommand;
 use crate::command::StatsCommand;
 use clap::{ColorChoice, Parser, Subcommand};
 use std::path::PathBuf;
@@ -53,4 +55,7 @@ pub enum Commands {
     /// Show library statistics
     #[command(alias = "s")]
     Stats(StatsCommand),
+    /// Serve the library web interface on your LAN
+    #[cfg(feature = "web")]
+    Serve(ServeCommand),
 }

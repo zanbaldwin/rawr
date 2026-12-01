@@ -39,6 +39,7 @@ use tracing::debug;
 
 pub const APP_NAME: &str = "rawr";
 const PUBLISHER: &str = "Archive of Our Own";
+const WORDS_PER_PAGE: u64 = 275;
 
 /// Input for EPUB generation: metadata and chapter content.
 pub struct EpubInput {
@@ -174,7 +175,19 @@ fn opf_metadata(meta: &Metadata) -> String {
         let json = serde_json::to_string(&tags).expect("a list of strings always serialises");
         opf.push_str(&format!("<meta property=\"bookorbit:tags\">{}</meta>\n", xml_escape(&json)));
     }
+    let pages = meta.words.div_ceil(WORDS_PER_PAGE);
+    if pages > 0 {
+        opf.push_str(&format!("<meta property=\"bookorbit:page_count\">{pages}</meta>\n"));
+        let calibre = serde_json::json!({
+            "#pagecount": {"datatype": "int", "label": "pagecount", "name": "Page Count", "is_multiple": {}, "#value#": pages}
+        });
+        opf.push_str(&format!(
+            "<meta property=\"calibre:user_metadata\">{}</meta>\n",
+            xml_escape(&calibre.to_string())
+        ));
+    }
     opf.push_str(&format!("<meta property=\"bookorbit:custom:ao3_work_id\">{}</meta>\n", meta.work_id));
+    opf.push_str(&format!("<meta property=\"bookorbit:custom:word_count\">{}</meta>\n", meta.words));
     opf.push_str(&format!("<meta name=\"generator\" content=\"{APP_NAME}\"/>\n"));
     opf
 }
@@ -496,6 +509,11 @@ mod tests {
         assert!(opf.contains("<dc:publisher>Archive of Our Own</dc:publisher>"));
         assert!(opf.contains("<dc:date>2024-01-01</dc:date>"));
         assert!(opf.contains("<meta property=\"bookorbit:custom:ao3_work_id\">12345</meta>"));
+        assert!(opf.contains("<meta property=\"bookorbit:custom:word_count\">1000</meta>"));
+        assert!(opf.contains("<meta property=\"bookorbit:page_count\">4</meta>"));
+        assert!(opf.contains(
+            "<meta property=\"calibre:user_metadata\">{&quot;#pagecount&quot;:{&quot;#value#&quot;:4,&quot;datatype&quot;:&quot;int&quot;,&quot;is_multiple&quot;:{},&quot;label&quot;:&quot;pagecount&quot;,&quot;name&quot;:&quot;Page Count&quot;}}</meta>"
+        ));
         assert!(!opf.contains("bookorbit:tags"));
         assert!(!opf.contains("calibre:series"));
         assert!(!opf.contains("belongs-to-collection"));

@@ -2821,6 +2821,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "rawr-stats"
+version = "0.2.0-beta"
+dependencies = [
+ "derive_more",
+ "exn",
+ "serde_json",
+ "sqlx",
+ "time",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "rawr-storage"
 version = "0.2.0-beta"
 dependencies = [
@@ -2856,6 +2869,7 @@ dependencies = [
  "rawr-library",
  "rawr-reads",
  "rawr-render",
+ "rawr-stats",
  "rawr-storage",
  "rstest",
  "rust-embed",
@@ -2866,6 +2880,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "ts-rs",
+ "uuid",
  "vite-chunks",
 ]
 

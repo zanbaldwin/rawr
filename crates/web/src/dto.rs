@@ -35,6 +35,9 @@ pub const INDEX_FORMAT: u32 = 1;
 /// Bump when the `/versions` wire shape changes incompatibly.
 pub const VERSIONS_FORMAT: u32 = 1;
 
+/// The most observations that one `POST /api/v1/observations` may hold.
+pub const MAX_OBSERVATIONS_PER_REQUEST: usize = 500;
+
 #[cfg(feature = "ts")]
 use ts_rs::TS;
 
@@ -918,6 +921,44 @@ pub struct Observation {
     pub updated: Option<String>,
 }
 
+impl Observation {
+    /// Validate the fields that are strings on the wire.
+    pub fn to_model(&self) -> Result<rawr_stats::Observation> {
+        let id = uuid::Uuid::try_parse(&self.id).or_raise(|| ErrorKind::BadRequest("`id` must be a UUID"))?;
+        if id.get_version_num() != 7 || id.get_variant() != uuid::Variant::RFC4122 {
+            exn::bail!(ErrorKind::BadRequest("`id` must be a UUIDv7"));
+        }
+        let date = |value: &Option<String>| {
+            value
+                .as_deref()
+                .map(|text| Date::parse(text, format_description!("[year]-[month]-[day]")))
+                .transpose()
+                .or_raise(|| ErrorKind::BadRequest("`published` and `updated` must be YYYY-MM-DD dates"))
+        };
+        Ok(rawr_stats::Observation {
+            id: id.into_bytes(),
+            work_id: u64::from(self.work_id),
+            observed_at: self.observed_at,
+            url: self.url.clone(),
+            title: self.title.clone(),
+            authors: self.authors.clone(),
+            fandoms: self.fandoms.clone(),
+            rating: self.rating.clone(),
+            language: self.language.clone(),
+            words: self.words,
+            chapters_written: self.chapters_written,
+            chapters_total: self.chapters_total,
+            kudos: self.kudos,
+            bookmarks: self.bookmarks,
+            comments: self.comments,
+            hits: self.hits,
+            completed: self.completed,
+            published: date(&self.published)?,
+            updated: date(&self.updated)?,
+        })
+    }
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS), ts(export))]
 pub struct ObservationBatch {
@@ -1133,5 +1174,37 @@ mod tests {
 
         let bad = ReadEventDto { date: "23/10/2026".into(), ..event };
         assert!(matches!(&*bad.to_entry().unwrap_err(), ErrorKind::BadRequest(_)));
+    }
+
+    fn observation(id: &str) -> Observation {
+        serde_json::from_value(serde_json::json!({
+            "id": id,
+            "work_id": 12345,
+            "observed_at": 1_764_633_600,
+            "url": "https://archiveofourown.org/works/12345",
+            "title": "Example",
+            "authors": ["pseud (user)"],
+            "fandoms": ["Fandom"],
+            "published": "2026-07-07",
+            "updated": null,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn observation_to_model_validates_strings() {
+        let model = observation("019ad8a0-7c3e-7a12-8f00-0123456789ab").to_model().unwrap();
+        assert_eq!(0x01, model.id[0]);
+        assert_eq!(Some(Date::from_calendar_date(2026, Month::July, 7).unwrap()), model.published);
+        assert_eq!((None, None), (model.updated, model.kudos));
+
+        for id in ["not-a-uuid", "550e8400-e29b-41d4-a716-446655440000"] {
+            assert!(matches!(&*observation(id).to_model().unwrap_err(), ErrorKind::BadRequest(_)));
+        }
+        let bad_date = Observation {
+            updated: Some("7 Jul 2026".into()),
+            ..observation("019ad8a0-7c3e-7a12-8f00-0123456789ab")
+        };
+        assert!(matches!(&*bad_date.to_model().unwrap_err(), ErrorKind::BadRequest(_)));
     }
 }

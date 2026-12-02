@@ -2,6 +2,7 @@ use super::styles::{Styles, deserialize_styles};
 use figment::value::magic::RelativePathBuf;
 use rawr_compress::Compression;
 use serde::Deserialize;
+use std::path::PathBuf;
 
 /// Default Tera template for organizing imported works into the library.
 ///
@@ -30,6 +31,12 @@ pub struct LibraryConfig {
     /// against the config file's directory via figment's
     /// [`RelativePathBuf`].
     pub cache: RelativePathBuf,
+    /// Path to the SQLite stats database, which holds the work stats that
+    /// the rawr addon observes. Relative paths are resolved like
+    /// [`cache`](Self::cache). Defaults to `stats.db` next to the cache
+    /// database.
+    #[serde(default)]
+    pub stats: Option<RelativePathBuf>,
     /// Path to the read log (a CSV of read events) within the
     /// [`reads`](LibraryTargets::reads) target. Defaults to `reads.csv`.
     #[serde(default = "default_reads")]
@@ -49,6 +56,16 @@ pub struct LibraryConfig {
     /// a list for each format. See [`Styles`].
     #[serde(default, deserialize_with = "deserialize_styles")]
     pub styles: Styles,
+}
+
+impl LibraryConfig {
+    /// The resolved path of the stats database.
+    pub fn stats_path(&self) -> PathBuf {
+        match &self.stats {
+            Some(path) => path.relative(),
+            None => self.cache.relative().with_file_name("stats.db"),
+        }
+    }
 }
 
 /// Maps logical operations (import, export, reads, trash) to named

@@ -11,7 +11,10 @@ pub async fn serve(bind: SocketAddr, state: AppState) -> std::io::Result<()> {
     if state.dry_run {
         tracing::info!("dry-run: uploads are simulated, nothing will be written");
     }
-    axum::serve(listener, routes::build(state)).with_graceful_shutdown(shutdown_signal()).await
+    let stats_db = state.stats_db.clone();
+    axum::serve(listener, routes::build(state)).with_graceful_shutdown(shutdown_signal()).await?;
+    stats_db.close().await;
+    Ok(())
 }
 
 /// Ctrl-C or SIGTERM (systemd/container stop).

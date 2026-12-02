@@ -1,0 +1,25 @@
+[package]
+name = "rawr-stats"
+description = "SQLite database of AO3 work stats observed by the rawr addon"
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+derive_more = { workspace = true, features = ["display", "error"] }
+exn = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true, features = [
+    "macros",
+    "migrate",
+    "runtime-tokio",
+    "sqlite",
+] }
+time = { workspace = true, features = ["formatting", "macros"] }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }

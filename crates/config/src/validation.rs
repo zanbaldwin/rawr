@@ -14,6 +14,7 @@
 use crate::error::ConstraintViolation;
 use crate::models::{Config, TargetConfig};
 use figment::value::magic::RelativePathBuf;
+use std::path::Path;
 
 /// Validates a deserialized configuration, producing any
 /// [`ConstraintViolation`]s found.
@@ -125,20 +126,25 @@ fn validate_s3_target(
 }
 
 fn validate_database(config: &Config, errors: &mut Vec<ConstraintViolation>) {
-    let path = config.library.cache.relative();
+    validate_database_path("library.cache", "cache", &config.library.cache.relative(), errors);
+    if config.library.stats.is_some() {
+        validate_database_path("library.stats", "stats", &config.library.stats_path(), errors);
+    }
+}
 
+fn validate_database_path(key: &str, name: &str, path: &Path, errors: &mut Vec<ConstraintViolation>) {
     if path.exists() && !path.is_file() {
-        errors.push(ConstraintViolation::error("library.cache", "cache database points to a non-file"));
+        errors.push(ConstraintViolation::error(key, format!("{name} database points to a non-file")));
         return;
     }
     let Some(parent) = path.parent() else {
-        errors.push(ConstraintViolation::error("library.cache", "cache database is located in an unknown directory"));
+        errors.push(ConstraintViolation::error(key, format!("{name} database is located in an unknown directory")));
         return;
     };
     if !parent.exists() || !parent.is_dir() {
         errors.push(ConstraintViolation::error(
-            "library.cache",
-            format!("parent directory doesn't exist; create directory '{}' and the cache database will be created automatically", parent.to_string_lossy()),
+            key,
+            format!("parent directory doesn't exist; create directory '{}' and the {name} database will be created automatically", parent.to_string_lossy()),
         ));
     }
 }
@@ -189,6 +195,7 @@ mod tests {
                     trash: None,
                 },
                 cache: RelativePathBuf::from("/tmp/.rawr-test.db"),
+                stats: None,
                 reads: "reads.csv".to_string(),
                 compression: Compression::default(),
                 path_templates: PathTemplates {

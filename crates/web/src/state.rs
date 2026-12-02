@@ -58,6 +58,9 @@ pub struct Inner {
     pub reads_path: ValidPath,
     /// Serialises read log writes (load, change, save).
     pub reads_lock: tokio::sync::Mutex<()>,
+    /// The stats database, which holds the addon's observations.
+    pub stats_db: rawr_stats::Database,
+    pub stats: rawr_stats::Repository,
 }
 
 impl AppState {
@@ -80,6 +83,9 @@ impl AppState {
             .or_raise(|| ErrorKind::Storage)?
             .ok_or_raise(|| ErrorKind::BadRequest("no reads target configured"))?;
         let reads_path = ValidPath::new(&config.library.reads).or_raise(|| ErrorKind::Reads)?;
+        let stats_db =
+            rawr_stats::Database::connect(config.library.stats_path()).await.or_raise(|| ErrorKind::Stats)?;
+        let stats = rawr_stats::Repository::new(stats_db.pool().clone(), dry_run);
         Ok(Self(Arc::new(Inner {
             cache,
             library,
@@ -97,6 +103,8 @@ impl AppState {
             reads,
             reads_path,
             reads_lock: tokio::sync::Mutex::new(()),
+            stats_db,
+            stats,
         })))
     }
 }

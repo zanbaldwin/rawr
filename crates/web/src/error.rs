@@ -7,7 +7,7 @@
 //!       more crates. Designing errors in Rust is **hard** and I don't want
 //!       to resort to anyhow+thiserror just because I don't want to deal with it.
 
-use crate::dto::ApiError;
+use crate::dto::{ApiError, MAX_OBSERVATIONS_PER_REQUEST};
 use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -65,12 +65,18 @@ pub enum ErrorKind {
     /// The EPUB could not be written to the export target.
     #[display("the EPUB could not be written to the export target")]
     Export,
+    /// The request holds more observations than one request may.
+    #[display("one request can hold at most {MAX_OBSERVATIONS_PER_REQUEST} observations; send smaller batches")]
+    TooManyObservations,
+    /// The stats database could not be written.
+    #[display("the stats database could not be written")]
+    Stats,
 }
 
 impl ErrorKind {
     /// Returns `true` if retrying might succeed.
     pub fn is_retryable(&self) -> bool {
-        matches!(self, Self::Cache | Self::Storage | Self::Reads | Self::Export)
+        matches!(self, Self::Cache | Self::Storage | Self::Reads | Self::Export | Self::Stats)
     }
 
     /// HTTP status this kind maps to.
@@ -79,9 +85,9 @@ impl ErrorKind {
             Self::NotFound | Self::Unreadable | Self::ReadNotFound => StatusCode::NOT_FOUND,
             Self::BadRequest(_) => StatusCode::BAD_REQUEST,
             Self::Unsupported => StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            Self::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            Self::TooLarge | Self::TooManyObservations => StatusCode::PAYLOAD_TOO_LARGE,
             Self::Upload(_) => StatusCode::UNPROCESSABLE_ENTITY,
-            Self::Index | Self::Cache | Self::Render | Self::Reads => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::Index | Self::Cache | Self::Render | Self::Reads | Self::Stats => StatusCode::INTERNAL_SERVER_ERROR,
             Self::Storage | Self::Export => StatusCode::SERVICE_UNAVAILABLE,
         }
     }
@@ -102,6 +108,8 @@ impl ErrorKind {
             Self::Reads => "reads",
             Self::ReadNotFound => "read_not_found",
             Self::Export => "export",
+            Self::TooManyObservations => "too_many_observations",
+            Self::Stats => "stats",
         }
     }
 }

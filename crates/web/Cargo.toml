@@ -42,6 +42,7 @@ rawr-extract = { workspace = true, features = ["chapters", "serde"] }
 rawr-library = { workspace = true }
 rawr-reads = { workspace = true }
 rawr-render = { workspace = true, features = ["epub"] }
+rawr-stats = { workspace = true }
 rawr-storage = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
@@ -50,6 +51,7 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal"] }
 tokio-util = { workspace = true, features = ["compat", "io"] }
 tracing = { workspace = true }
 ts-rs = { workspace = true, optional = true }
+uuid = { workspace = true }
 
 rust-embed = { workspace = true, features = ["include-exclude"] }
 vite-chunks = { workspace = true }

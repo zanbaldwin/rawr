@@ -22,15 +22,14 @@ export function ReadControls({ workId }: Props) {
     const event = { work_id: workId, date: date || today, chapter_update: chapterUpdate };
     setPending(true);
     setError(null);
-    try {
-      await reads.record(event);
-      showReadToast(event);
-      setChapterUpdate(false);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setPending(false);
-    }
+    await reads.record(event).then(
+      () => {
+        showReadToast(event);
+        setChapterUpdate(false);
+      },
+      (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
+    );
+    setPending(false);
   };
 
   return (

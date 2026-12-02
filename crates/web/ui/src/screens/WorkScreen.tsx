@@ -73,23 +73,8 @@ export function WorkScreen({ library, id }: Props) {
   const exportToTarget = async () => {
     setExportPending(true);
     setExportMessage(null);
-    try {
-      const res = await fetch(`/api/v1/versions/${library.cid[row]}/export`, { method: "POST" });
-      // Every API response is JSON, always — including errors.
-      const body = (await res.json()) as ExportResponse | ApiError;
-      if (!res.ok || !("path" in body)) {
-        throw new Error("message" in body ? body.message : `server answered ${res.status}`);
-      }
-      setExportMessage(
-        body.dry_run
-          ? `Dry run: would export to ${body.target}: ${body.path}`
-          : `Exported to ${body.target}: ${body.path}`,
-      );
-    } catch (e) {
-      setExportMessage(`Couldn’t export: ${e instanceof Error ? e.message : String(e)}`);
-    } finally {
-      setExportPending(false);
-    }
+    setExportMessage(await exportVersion(library.cid[row]!));
+    setExportPending(false);
   };
 
   return (
@@ -223,6 +208,23 @@ export function WorkScreen({ library, id }: Props) {
       </section>
     </article>
   );
+}
+
+/** Exports one version to the export target. Gives the message to show, for success and failure alike. */
+async function exportVersion(cid: string): Promise<string> {
+  try {
+    const res = await fetch(`/api/v1/versions/${cid}/export`, { method: "POST" });
+    // Every API response is JSON, always — including errors.
+    const body = (await res.json()) as ExportResponse | ApiError;
+    if (!res.ok || !("path" in body)) {
+      throw new Error("message" in body ? body.message : `server answered ${res.status}`);
+    }
+    return body.dry_run
+      ? `Dry run: would export to ${body.target}: ${body.path}`
+      : `Exported to ${body.target}: ${body.path}`;
+  } catch (e) {
+    return `Couldn’t export: ${e instanceof Error ? e.message : String(e)}`;
+  }
 }
 
 /** "2×, 5 chapter updates · last 12 Oct 2026". */

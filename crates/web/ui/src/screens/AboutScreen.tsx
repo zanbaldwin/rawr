@@ -14,6 +14,19 @@ export function AboutScreen() {
   const [scanError, setScanError] = useState<string | null>(null);
   const alive = useRef(true);
 
+  const watch = async (initial: ScanStatusDto) => {
+    let status = initial;
+    while (status.running && alive.current) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      const polled = await fetchScan("GET");
+      if (!polled) break;
+      status = polled;
+      if (alive.current) setScan(status);
+    }
+    // New works reach the list through a normal sync.
+    if (status.changed > 0 && !status.running) void sync.refresh();
+  };
+
   useEffect(() => {
     alive.current = true;
     navigator.storage
@@ -31,19 +44,6 @@ export function AboutScreen() {
       alive.current = false;
     };
   }, []);
-
-  const watch = async (initial: ScanStatusDto) => {
-    let status = initial;
-    while (status.running && alive.current) {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      const polled = await fetchScan("GET");
-      if (!polled) break;
-      status = polled;
-      if (alive.current) setScan(status);
-    }
-    // New works reach the list through a normal sync.
-    if (status.changed > 0 && !status.running) void sync.refresh();
-  };
 
   const rescan = async () => {
     setScanError(null);

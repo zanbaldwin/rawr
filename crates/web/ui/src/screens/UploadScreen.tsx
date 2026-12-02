@@ -40,16 +40,9 @@ export function UploadScreen() {
     // One request per file, two at a time.
     await uploadAll(files, 2, async (file, index) => {
       patch(index, { phase: "uploading", fraction: 0 });
-      try {
-        const response = await uploadFile(file, (fraction) => patch(index, { phase: "uploading", fraction }));
-        const outcome = response.results[0]?.outcome ?? { status: "failed", message: "empty response", kind: "api" };
-        if (outcome.status === "added" || outcome.status === "upgraded" || outcome.status === "outdated") {
-          changed = true;
-        }
-        patch(index, { phase: "done", outcome });
-      } catch (error) {
-        patch(index, { phase: "failed", message: String(error) });
-      }
+      const result = await uploadJob(file, (fraction) => patch(index, { phase: "uploading", fraction }));
+      if (result.phase === "done" && CHANGES_LIBRARY.has(result.outcome.status)) changed = true;
+      patch(index, result);
     });
     setBusy(false);
     if (changed) void sync.refresh();
@@ -102,6 +95,19 @@ export function UploadScreen() {
       )}
     </section>
   );
+}
+
+const CHANGES_LIBRARY = new Set<UploadOutcome["status"]>(["added", "upgraded", "outdated"]);
+
+/** Uploads one file. Gives the job's final state, for success and failure alike. */
+async function uploadJob(file: File, onProgress: (fraction: number) => void): Promise<JobState> {
+  try {
+    const response = await uploadFile(file, onProgress);
+    const outcome = response.results[0]?.outcome ?? { status: "failed", message: "empty response", kind: "api" };
+    return { phase: "done", outcome };
+  } catch (error) {
+    return { phase: "failed", message: String(error) };
+  }
 }
 
 function describe(state: JobState): string {

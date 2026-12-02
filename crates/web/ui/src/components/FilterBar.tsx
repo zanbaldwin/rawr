@@ -21,7 +21,7 @@ export function FilterBar({ library, query, text, counts }: Props) {
   };
 
   return (
-    <div className="filter-bar">
+    <search>
       <input
         type="search"
         placeholder="Title or author…"
@@ -75,6 +75,6 @@ export function FilterBar({ library, query, text, counts }: Props) {
         <option value="words">Longest</option>
         <option value="title">Title</option>
       </select>
-    </div>
+    </search>
   );
 }

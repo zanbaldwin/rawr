@@ -83,13 +83,12 @@ export function FandomSelect({ library, selected, counts, onChange }: Props) {
   };
 
   return (
-    <div className="fandom-select">
-      <div className="fandom-control">
+    <div className="combobox">
+      <div>
         {selected.map((index) => (
           <button
             key={index}
             type="button"
-            className="fandom-chip"
             onClick={() => onChange(selected.filter((s) => s !== index))}
             aria-label={`Remove fandom filter ${library.dict.fandoms[index] ?? ""}`}
           >
@@ -119,7 +118,7 @@ export function FandomSelect({ library, selected, counts, onChange }: Props) {
         />
       </div>
       {open && results.length > 0 && (
-        <ul id={listboxId} role="listbox" aria-multiselectable="true" className="fandom-panel">
+        <ul id={listboxId} role="listbox" aria-multiselectable="true">
           {results.map((result, position) => {
             const name = library.dict.fandoms[result.index]!;
             const isSelected = selected.includes(result.index);
@@ -129,16 +128,14 @@ export function FandomSelect({ library, selected, counts, onChange }: Props) {
                 id={`${listboxId}-${result.index}`}
                 role="option"
                 aria-selected={isSelected}
-                className={
-                  (position === clampedHighlight ? "is-highlighted" : "") + (isSelected ? " is-selected" : "")
-                }
+                data-active={position === clampedHighlight || undefined}
                 // preventDefault on pointerdown keeps focus in the input,
                 // so blur doesn't close the panel before the tap lands.
                 onPointerDown={(e) => e.preventDefault()}
                 onClick={() => toggle(result.index)}
               >
-                <span className="fandom-name">{name}</span>
-                <span className="fandom-count">{isSelected ? "✓" : result.count}</span>
+                <span>{name}</span>
+                <span>{isSelected ? "✓" : result.count}</span>
               </li>
             );
           })}

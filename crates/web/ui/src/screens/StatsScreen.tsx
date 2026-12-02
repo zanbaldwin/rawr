@@ -34,10 +34,10 @@ export function StatsScreen({ library }: Props) {
   const ratio = sizes && sizes.file_size > 0 ? (sizes.content_size / sizes.file_size).toFixed(1) : null;
 
   return (
-    <section className="stats">
+    <section>
       <h1>Stats</h1>
 
-      <div className="stat-tiles">
+      <ul>
         <Tile label="Works" value={formatNumber(stats.works)} />
         <Tile label="Versions" value={formatNumber(stats.versions)} />
         <Tile label="Words" value={formatWords(stats.totalWords)} />
@@ -48,8 +48,8 @@ export function StatsScreen({ library }: Props) {
           label="Uncompressed"
           value={sizes ? `${formatBytes(sizes.content_size)}${ratio ? ` (${ratio}×)` : ""}` : "—"}
         />
-      </div>
-      {!sizes && <p className="hint">Byte totals need the library server.</p>}
+      </ul>
+      {!sizes && <small>Byte totals need the library server.</small>}
 
       <CountTable title="Ratings" rows={stats.ratings} />
       <CountTable title="Languages" rows={stats.languages} />
@@ -58,7 +58,7 @@ export function StatsScreen({ library }: Props) {
       <CountTable title="Top characters" rows={stats.topCharacters} />
       <CountTable title="Top tags" rows={stats.topFreeforms} />
 
-      <dl className="meta-table">
+      <dl>
         {reads && (
           <>
             <dt>Reads</dt>
@@ -83,10 +83,10 @@ export function StatsScreen({ library }: Props) {
 
 function Tile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="stat-tile">
-      <span className="stat-value">{value}</span>
-      <span className="stat-label">{label}</span>
-    </div>
+    <li>
+      <strong>{value}</strong>
+      <span>{label}</span>
+    </li>
   );
 }
 
@@ -96,13 +96,13 @@ function CountTable({ title, rows }: { title: string; rows: NamedCount[] }) {
   return (
     <section>
       <h2>{title}</h2>
-      <table className="count-table">
+      <table>
         <tbody>
           {rows.map((row) => (
             <tr key={row.name}>
-              <td className="count-name">{row.name}</td>
-              <td className="count-value">{formatNumber(row.count)}</td>
-              <td className="count-bar">
+              <td>{row.name}</td>
+              <td>{formatNumber(row.count)}</td>
+              <td>
                 <span style={{ width: `${Math.max(2, (row.count / max) * 100)}%` }} />
               </td>
             </tr>

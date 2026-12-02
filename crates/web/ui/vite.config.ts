@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
-import react from "@vitejs/plugin-react";
+import react, { reactCompilerPreset } from "@vitejs/plugin-react";
+import babel from "@rolldown/plugin-babel";
+import tailwindcss from "@tailwindcss/vite";
 
 /** Emit sw.js from src/sw/sw.template.js with the precache list of this
  * build's hashed assets. Stable root name on purpose — a hashed worker
@@ -31,7 +33,7 @@ export default defineConfig({
   // anywhere (rollup resolves relative inputs against the CWD, not root).
   root: import.meta.dirname,
   base: "/",
-  plugins: [react(), emitServiceWorker()],
+  plugins: [react(), babel({ presets: [reactCompilerPreset()] }), tailwindcss(), emitServiceWorker()],
   build: {
     outDir: "dist",
     // Load-bearing: rust-embed bakes the whole tree into the release

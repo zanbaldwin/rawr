@@ -15,14 +15,14 @@ export function ListScreen({ library, params }: Props) {
   useScrollRestore(`list:${params.toString()}`, true);
   return (
     <>
-      <div className="list-header">
+      <header>
         <FilterBar library={library} query={query} text={params.get("q") ?? ""} counts={counts} />
-        <p className="result-count">
+        <p>
           {formatNumber(rows.length)} of {formatNumber(library.count)} works
         </p>
-      </div>
+      </header>
       {rows.length === 0 ? (
-        <p className="empty-state">Nothing matches those filters.</p>
+        <p>Nothing matches those filters.</p>
       ) : (
         <VirtualList library={library} rows={rows} stale={stale} />
       )}

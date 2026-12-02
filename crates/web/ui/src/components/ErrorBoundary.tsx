@@ -21,13 +21,13 @@ export class ErrorBoundary extends Component<Props, State> {
   override render(): ReactNode {
     if (this.state.error) {
       return (
-        <div className="error-panel">
+        <section role="alert">
           <h2>Something broke in {this.props.label}</h2>
           <pre>{String(this.state.error)}</pre>
           <button type="button" onClick={() => this.setState({ error: null })}>
             Try again
           </button>
-        </div>
+        </section>
       );
     }
     return this.props.children;

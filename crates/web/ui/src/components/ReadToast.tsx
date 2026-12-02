@@ -44,7 +44,7 @@ export function ReadToast() {
 
   const what = event.chapter_update ? "New chapter marked as read" : "Marked as read";
   return (
-    <div className="read-toast" role="status">
+    <div role="status">
       <span>{error ? `Undo failed: ${error}` : `${what} on ${formatDay(isoToDays(event.date))}.`}</span>
       <button type="button" onClick={() => void undo()}>
         {error ? "Try again" : "Undo"}

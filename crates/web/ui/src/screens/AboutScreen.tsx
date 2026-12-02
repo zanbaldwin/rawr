@@ -65,9 +65,9 @@ export function AboutScreen() {
   };
 
   return (
-    <section className="about">
+    <section>
       <h1>About</h1>
-      <dl className="meta-table">
+      <dl>
         <dt>Library</dt>
         <dd>{library ? `${formatNumber(library.count)} works (target “${library.target}”)` : "not downloaded"}</dd>
         <dt>Synced</dt>
@@ -89,25 +89,24 @@ export function AboutScreen() {
         <dt>Last error</dt>
         <dd>{state.error ?? "—"}</dd>
       </dl>
-      <div className="detail-actions">
-        <button type="button" className="button-primary" onClick={() => void sync.refresh()} disabled={state.refreshing}>
+      <div role="group" aria-label="Library actions">
+        <button type="button" className="primary" onClick={() => void sync.refresh()} disabled={state.refreshing}>
           Refresh now
         </button>
         <button
           type="button"
-          className="button-secondary"
           onClick={() => void rescan()}
           disabled={!state.online || scan?.running === true}
           title="Walk the library storage for works imported from another machine"
         >
           {scan?.running ? "Scanning…" : "Rescan library"}
         </button>
-        <button type="button" className="button-danger" onClick={() => void clearAndRefetch()}>
+        <button type="button" className="danger" onClick={() => void clearAndRefetch()}>
           Clear cache &amp; refetch
         </button>
       </div>
       {scan && (
-        <p className="hint">
+        <small>
           {scan.running
             ? `Scanning ${formatNumber(scan.processed)} of ${formatNumber(scan.discovered)} files…`
             : scan.finished_at !== null
@@ -115,9 +114,9 @@ export function AboutScreen() {
                 `${formatNumber(scan.changed)} changed` +
                 (scan.errors > 0 ? `, ${formatNumber(scan.errors)} failed` : "")
               : null}
-        </p>
+        </small>
       )}
-      {scanError && <p className="hint">{scanError}</p>}
+      {scanError && <small>{scanError}</small>}
     </section>
   );
 }

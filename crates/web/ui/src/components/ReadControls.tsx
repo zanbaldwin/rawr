@@ -35,8 +35,8 @@ export function ReadControls({ workId }: Props) {
 
   return (
     <>
-      <div className="read-actions">
-        <button type="button" className="button-secondary" disabled={!online || pending} onClick={() => void mark()}>
+      <fieldset>
+        <button type="button" disabled={!online || pending} onClick={() => void mark()}>
           {online ? "Mark as read" : "Mark as read (needs the library server)"}
         </button>
         <input
@@ -56,8 +56,8 @@ export function ReadControls({ workId }: Props) {
           />
           New chapter only
         </label>
-      </div>
-      {error && <p className="hint">Couldn’t mark as read: {error}</p>}
+      </fieldset>
+      {error && <small>Couldn’t mark as read: {error}</small>}
     </>
   );
 }

@@ -56,7 +56,7 @@ export function WorkScreen({ library, id }: Props) {
   }, [id]);
 
   if (row === -1) {
-    return <p className="empty-state">Work {id} isn’t in the synced library. Try refreshing.</p>;
+    return <p>Work {id} isn’t in the synced library. Try refreshing.</p>;
   }
 
   const authors = spans(library.authors, row).map((a) => {
@@ -93,41 +93,40 @@ export function WorkScreen({ library, id }: Props) {
   };
 
   return (
-    <article className="work-detail">
+    <article>
       <header>
         <h1>{library.title[row]}</h1>
-        <p className="work-byline">
+        <p>
           by {authors.length > 0 ? authors.join(", ") : "Anonymous"} · {fandoms.join(" · ")}
         </p>
       </header>
 
-      <div className="detail-actions">
+      <div role="group" aria-label="Work actions">
         {online ? (
-          <a className="button-primary" href={downloadUrl} target="_blank" rel="noopener">
+          <a className="primary" href={downloadUrl} target="_blank" rel="noopener">
             Download EPUB
           </a>
         ) : (
-          <button type="button" className="button-primary" disabled>
+          <button type="button" className="primary" disabled>
             Download EPUB (needs the library server)
           </button>
         )}
         <button
           type="button"
-          className="button-secondary"
           disabled={!online || exportPending}
           onClick={() => void exportToTarget()}
         >
           {online ? "Export to Target" : "Export to Target (needs the library server)"}
         </button>
-        <a className="button-secondary" href={`https://archiveofourown.org/works/${id}`} target="_blank" rel="noopener">
+        <a href={`https://archiveofourown.org/works/${id}`} target="_blank" rel="noopener">
           Open on AO3
         </a>
       </div>
-      {online && <p className="hint">Downloads open outside the app; send the file to Books from the Share sheet.</p>}
-      {exportMessage && <p className="hint">{exportMessage}</p>}
+      {online && <small>Downloads open outside the app; send the file to Books from the Share sheet.</small>}
+      {exportMessage && <small>{exportMessage}</small>}
       <ReadControls workId={id} />
 
-      <dl className="meta-table">
+      <dl>
         <dt>Rating</dt>
         <dd>{rating?.label ?? "Unknown"}</dd>
         <dt>Warnings</dt>
@@ -150,7 +149,7 @@ export function WorkScreen({ library, id }: Props) {
       </dl>
 
       {summary !== null && summary !== undefined && (
-        <section className="work-summary">
+        <section>
           <h2>Summary</h2>
           {/* The server stores summaries as XHTML restricted to AO3's own
               allowlist (rawr-xhtml): no scripts, event handlers, styles or
@@ -162,9 +161,9 @@ export function WorkScreen({ library, id }: Props) {
       {tags.length > 0 && (
         <section>
           <h2>Tags</h2>
-          <ul className="tag-list">
+          <ul>
             {tags.map((tag) => (
-              <li key={tag} className={`tag-kind-${library.dict.tagKinds[tag]}`}>
+              <li key={tag} data-kind={library.dict.tagKinds[tag]}>
                 {library.dict.tags[tag]}
               </li>
             ))}
@@ -175,7 +174,7 @@ export function WorkScreen({ library, id }: Props) {
       <section>
         <h2>Versions</h2>
         {detail ? (
-          <table className="versions-table">
+          <table>
             <thead>
               <tr>
                 <th>id</th>
@@ -187,20 +186,20 @@ export function WorkScreen({ library, id }: Props) {
             </thead>
             <tbody>
               {detail.versions.map((version) => (
-                <tr key={version.content_hash} className={version.is_best ? "is-best" : ""}>
+                <tr key={version.content_hash} data-best={version.is_best || undefined}>
                   <td>
                     <code>{version.id}</code>
                     {version.is_best ? " ★" : ""}
                   </td>
                   <td>{formatWords(version.metadata.words)}</td>
                   <td>{formatBytes(version.length)}</td>
-                  <td className="path-cell">
+                  <td>
                     {/* (target, path) is the files table's primary key —
                         the path alone repeats when a version lives on
                         several targets. */}
                     {version.files.map((file) => (
                       <code key={`${file.target}:${file.path}`}>
-                        <span className="file-target">{file.target}</span>
+                        <span>{file.target}</span>
                         {file.path}
                       </code>
                     ))}
@@ -217,9 +216,9 @@ export function WorkScreen({ library, id }: Props) {
             </tbody>
           </table>
         ) : detailError ? (
-          <p className="hint">Version details need the library server ({detailError}).</p>
+          <small>Version details need the library server ({detailError}).</small>
         ) : (
-          <p className="hint">Loading version details…</p>
+          <small>Loading version details…</small>
         )}
       </section>
     </article>
@@ -244,12 +243,12 @@ function spans(csr: { offsets: Uint32Array; values: Uint32Array }, row: number):
 
 /** Summary XHTML, with every link opening outside the app. */
 function SummaryHtml({ html }: { html: string }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLQuoteElement>(null);
   useEffect(() => {
     for (const link of ref.current?.querySelectorAll("a[href]") ?? []) {
       link.setAttribute("target", "_blank");
       link.setAttribute("rel", "noopener noreferrer");
     }
   }, [html]);
-  return <div ref={ref} className="summary-html" dangerouslySetInnerHTML={{ __html: html }} />;
+  return <blockquote ref={ref} dangerouslySetInnerHTML={{ __html: html }} />;
 }

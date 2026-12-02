@@ -22,7 +22,7 @@ export function VirtualList({ library, rows, stale }: Props) {
   return (
     <div
       ref={ref}
-      className={`virtual-list${stale ? " is-stale" : ""}`}
+      aria-busy={stale}
       style={{ height: rows.length * rowHeight }}
     >
       <div style={{ transform: `translateY(${start * rowHeight}px)` }}>{visible}</div>

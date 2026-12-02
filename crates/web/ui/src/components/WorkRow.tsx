@@ -31,21 +31,21 @@ export function WorkRow({ library, row }: Props) {
   const complete = library.complete[row] === 1;
   const read = useReads().byWork.get(library.id[row]!);
   return (
-    <a className="work-row" href={`#/works/${library.id[row]}`}>
-      <span className={`rating-badge rating-${rating.toLowerCase()}`}>{rating}</span>
-      <span className="work-main">
-        <span className="work-title">{library.title[row]}</span>
-        <span className="work-byline">{authorLine(library, row)}</span>
-        <span className="work-fandoms">{fandomLine(library, row)}</span>
+    <a href={`#/works/${library.id[row]}`}>
+      <abbr data-rating={rating.toLowerCase()}>{rating}</abbr>
+      <span>
+        <strong>{library.title[row]}</strong>
+        <span>{authorLine(library, row)}</span>
+        <span>{fandomLine(library, row)}</span>
       </span>
-      <span className="work-meta">
+      <span>
         <span>{formatWords(library.words[row]!)} words</span>
         <span>
           {formatChapters(library.chapters[row]!, library.chaptersTotal[row]!)}
           {complete ? " ✓" : ""}
         </span>
         {read && (
-          <span className="read-badge" title={`Read ${read.full}× · ${read.updates} chapter updates`}>
+          <span title={`Read ${read.full}× · ${read.updates} chapter updates`}>
             read {read.full > 0 ? `${read.full}×` : ""}
             {read.updates > 0 ? ` +${read.updates}` : ""}
           </span>

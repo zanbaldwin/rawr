@@ -12,13 +12,13 @@ const LINKS = [
 export function Header() {
   const { route } = useStore(routeStore);
   return (
-    <header className="app-header">
-      <a className="brand" href="#/">
+    <header>
+      <a href="#/">
         🦖 rawr
       </a>
       <nav>
         {LINKS.map((link) => (
-          <a key={link.route} href={link.hash} className={route.name === link.route ? "is-active" : ""}>
+          <a key={link.route} href={link.hash} aria-current={route.name === link.route ? "page" : undefined}>
             {link.label}
           </a>
         ))}

@@ -14,7 +14,7 @@ export function SyncChip() {
   return (
     <button
       type="button"
-      className={`sync-chip is-${tone}`}
+      data-tone={tone}
       onClick={() => void sync.refresh()}
       disabled={state.refreshing}
       title="Refresh the library"

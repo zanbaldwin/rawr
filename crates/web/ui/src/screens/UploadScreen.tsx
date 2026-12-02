@@ -57,9 +57,9 @@ export function UploadScreen() {
 
   if (!state.online) {
     return (
-      <section className="upload">
+      <section>
         <h1>Upload</h1>
-        <p className="empty-state">
+        <p>
           Uploading needs the library server, and it isn’t reachable right now. (There’s no offline upload queue on
           purpose — Safari has no way to finish it later.)
         </p>
@@ -68,12 +68,12 @@ export function UploadScreen() {
   }
 
   return (
-    <section className="upload">
+    <section>
       <h1>Upload</h1>
-      <p className="hint">
+      <small>
         AO3 HTML downloads (compressed is fine). Files import straight into the library; duplicates and older versions
         are recognised and skipped.
-      </p>
+      </small>
       <input
         ref={inputRef}
         type="file"
@@ -88,17 +88,17 @@ export function UploadScreen() {
         disabled={busy}
       />
       {jobs.length > 0 && (
-        <ul className="upload-jobs">
+        <ol>
           {jobs.map((job, index) => (
             <li key={`${job.name}-${index}`}>
-              <span className="upload-name">{job.name}</span>
-              <span className="upload-state">{describe(job.state)}</span>
+              <strong>{job.name}</strong>
+              <span>{describe(job.state)}</span>
               {job.state.phase === "uploading" && (
                 <progress value={job.state.fraction} max={1} aria-label={`Uploading ${job.name}`} />
               )}
             </li>
           ))}
-        </ul>
+        </ol>
       )}
     </section>
   );

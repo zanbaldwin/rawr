@@ -19,7 +19,11 @@ export function SyncChip() {
             disabled={state.refreshing}
             title="Refresh the library"
         >
-            {state.refreshing ? "syncing…" : state.fetchedAt ? `synced ${formatAge(state.fetchedAt)}` : "not synced"}
+            {state.refreshing
+                ? "syncing…"
+                : state.fetchedAt
+                  ? `synced ${formatAge(state.fetchedAt, Date.now())}`
+                  : "not synced"}
         </button>
     );
 }

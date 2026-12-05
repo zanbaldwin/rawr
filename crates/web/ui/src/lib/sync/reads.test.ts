@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createStore } from "../store";
 import { createMemoryCache } from "./cache";
 import type { ReadsDeps } from "./reads";
-import { createReads, followSync, isoToDays, localToday, READS_SCHEMA, summarise } from "./reads";
+import { createReads, followSync, READS_SCHEMA, summarise } from "./reads";
 import type { SyncState } from "./sync";
 
 const LOG: ReadLogDto = {
@@ -125,12 +125,6 @@ describe("read log", () => {
         syncStore.patch({ checkedAt: 2 });
         await reads.revalidate();
         expect(h.calls).toHaveLength(2);
-    });
-
-    it("converts local ISO dates to wire days", () => {
-        expect(isoToDays("1970-01-02")).toBe(1);
-        expect(isoToDays("2026-10-23")).toBe(20749);
-        expect(localToday(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05");
     });
 
     it("record posts the event and appends it locally", async () => {

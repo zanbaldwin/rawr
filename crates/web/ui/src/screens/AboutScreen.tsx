@@ -74,9 +74,9 @@ export function AboutScreen() {
                     {library ? `${formatNumber(library.count)} works (target “${library.target}”)` : "not downloaded"}
                 </dd>
                 <dt>Synced</dt>
-                <dd>{state.fetchedAt ? formatAge(state.fetchedAt) : "never"}</dd>
+                <dd>{state.fetchedAt ? formatAge(state.fetchedAt, Date.now()) : "never"}</dd>
                 <dt>Checked</dt>
-                <dd>{state.checkedAt ? formatAge(state.checkedAt) : "never"}</dd>
+                <dd>{state.checkedAt ? formatAge(state.checkedAt, Date.now()) : "never"}</dd>
                 <dt>Snapshot</dt>
                 <dd>
                     <code>{state.etag ?? "—"}</code>
@@ -119,7 +119,7 @@ export function AboutScreen() {
                     {scan.running
                         ? `Scanning ${formatNumber(scan.processed)} of ${formatNumber(scan.discovered)} files…`
                         : scan.finished_at !== null
-                          ? `Last scan ${formatAge(scan.finished_at)}: ${formatNumber(scan.processed)} files, ` +
+                          ? `Last scan ${formatAge(scan.finished_at, Date.now())}: ${formatNumber(scan.processed)} files, ` +
                             `${formatNumber(scan.changed)} changed` +
                             (scan.errors > 0 ? `, ${formatNumber(scan.errors)} failed` : "")
                           : null}

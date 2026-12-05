@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { reads } from "../data/instance";
 import { useSyncState } from "../hooks/useSync";
-import { localToday } from "../lib/sync/reads";
+import { dayToIso, localToday } from "../lib/days";
 import { showReadToast } from "./ReadToast";
 
 interface Props {
@@ -12,7 +12,7 @@ interface Props {
  * queue, so the controls are disabled while offline. */
 export function ReadControls({ workId }: Props) {
     const online = useSyncState().online;
-    const today = localToday();
+    const today = dayToIso(localToday(new Date()));
     const [date, setDate] = useState(today);
     const [chapterUpdate, setChapterUpdate] = useState(false);
     const [pending, setPending] = useState(false);

@@ -2,6 +2,8 @@
 // importing it does not re-register another file's test suites.
 
 import type { LibraryIndex } from "@rawr/types/LibraryIndex";
+import type { SeriesRef } from "@rawr/types/SeriesRef";
+import type { VersionPoint } from "@rawr/types/VersionPoint";
 
 /** A small but structurally complete payload. */
 export function syntheticIndex(): LibraryIndex {
@@ -14,12 +16,21 @@ export function syntheticIndex(): LibraryIndex {
         enums: {
             ratings: [
                 { code: 0, short: "G", label: "General Audiences" },
+                { code: 1, short: "T", label: "Teen And Up Audiences" },
+                { code: 2, short: "M", label: "Mature" },
                 { code: 3, short: "E", label: "Explicit" },
+                { code: 4, short: "N", label: "Not Rated" },
                 { code: 5, short: "?", label: "Unknown" },
             ],
-            warnings: [{ code: 1, short: "none", label: "No Archive Warnings Apply" }],
+            warnings: [
+                { code: 1, short: "none", label: "No Archive Warnings Apply" },
+                { code: 2, short: "chose-not-to-warn", label: "Creator Chose Not To Use Archive Warnings" },
+                { code: 4, short: "violence", label: "Graphic Depictions Of Violence" },
+                { code: 8, short: "death", label: "Major Character Death" },
+            ],
             tag_kinds: [
                 { code: 0, short: "relationship", label: "Relationship" },
+                { code: 1, short: "character", label: "Character" },
                 { code: 2, short: "freeform", label: "Freeform" },
             ],
         },
@@ -34,8 +45,8 @@ export function syntheticIndex(): LibraryIndex {
                 { name: "Deutsch", iso: "de" },
             ],
             series: [{ id: 7, name: "The Series" }],
-            tags: ["Fluff", "Angst", "Coffee"],
-            tag_kinds: [2, 2, 2],
+            tags: ["Fluff", "Angst", "Coffee", "Alice/Bob", "Alice", "Bob", "Coffee: Black"],
+            tag_kinds: [2, 2, 2, 0, 1, 1, 2],
         },
         works: {
             id: [100, 200, 300, 400],
@@ -69,6 +80,67 @@ export function syntheticIndex(): LibraryIndex {
                 [],
                 [],
             ],
+        },
+    };
+}
+
+/** One work of `indexWith`; whatever is left out takes a plain default. */
+export interface SyntheticWork {
+    id?: number;
+    title?: string;
+    /** Indices into the dictionaries of `syntheticIndex`. */
+    authors?: number[];
+    fandoms?: number[];
+    series?: SeriesRef[];
+    tags?: number[];
+    language?: number;
+    rating?: number;
+    warnings?: number;
+    words?: number;
+    chapters?: number;
+    complete?: boolean;
+    summary?: string | null;
+    /** Days since the Unix epoch. */
+    published?: number;
+    updated?: number;
+    /** Unix seconds. */
+    added?: number;
+    versions?: number;
+    notice?: boolean;
+    history?: VersionPoint[];
+}
+
+/** A payload with the dictionaries of `syntheticIndex` and these works, in this (most recently added first) order. */
+export function indexWith(works: readonly SyntheticWork[]): LibraryIndex {
+    const base = syntheticIndex();
+    const column = <T>(pick: (work: SyntheticWork, row: number) => T) => works.map(pick);
+    return {
+        ...base,
+        count: works.length,
+        works: {
+            id: column((work, row) => work.id ?? 900_000_000 + row),
+            hash: column((_, row) => row.toString(16).padStart(8, "0")),
+            cid: column((_, row) => row.toString(16).padStart(64, "0")),
+            title: column((work, row) => work.title ?? `Work ${row}`),
+            authors: column((work) => work.authors ?? [0]),
+            fandoms: column((work) => work.fandoms ?? [0]),
+            series: column((work) => work.series ?? []),
+            tags: column((work) => work.tags ?? []),
+            language: column((work) => work.language ?? 0),
+            rating: column((work) => work.rating ?? 0),
+            warnings: column((work) => work.warnings ?? 1),
+            words: column((work) => work.words ?? 5_000),
+            chapters: column((work) => work.chapters ?? 1),
+            chapters_total: column((work) => (work.complete === false ? -1 : (work.chapters ?? 1))),
+            complete: column((work) => (work.complete === false ? 0 : 1)),
+            summary: column((work) => work.summary ?? null),
+            published: column((work) => work.published ?? 19_000),
+            updated: column((work) => work.updated ?? work.published ?? 19_000),
+            added: column((work, row) => work.added ?? 1_800_000_000 - row * 3_600),
+            versions: column((work) => work.versions ?? 1),
+            bytes: column((work) => (work.words ?? 5_000) * 6),
+            notice: column((work) => (work.notice ? 1 : 0)),
+            history: column((work) => work.history ?? []),
         },
     };
 }

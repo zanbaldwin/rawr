@@ -4,8 +4,8 @@
 import type { ReadEventDto } from "@rawr/types/ReadEventDto";
 import { useEffect } from "react";
 import { reads } from "../data/instance";
+import { isoToDays } from "../lib/days";
 import { createStore } from "../lib/store";
-import { isoToDays } from "../lib/sync/reads";
 import { formatDay } from "../lib/wording";
 import { useStore } from "../ui/use-store";
 

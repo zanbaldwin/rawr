@@ -1,5 +1,7 @@
 // Display formatting. Intl only — no date/number dependencies.
 
+import type { CodeLabel } from "@rawr/types/CodeLabel";
+
 const NUMBER = new Intl.NumberFormat();
 const DATE = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric" });
 const RELATIVE = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
@@ -34,11 +36,30 @@ export function formatDay(days: number): string {
 }
 
 /** Unix seconds → "3 hours ago" / "yesterday". */
-export function formatAge(unixSeconds: number, nowMs = Date.now()): string {
+export function formatAge(unixSeconds: number, nowMs: number): string {
     const seconds = Math.round(unixSeconds - nowMs / 1000);
     const abs = Math.abs(seconds);
     if (abs < 60) return RELATIVE.format(Math.trunc(seconds), "second");
     if (abs < 3_600) return RELATIVE.format(Math.trunc(seconds / 60), "minute");
     if (abs < 86_400) return RELATIVE.format(Math.trunc(seconds / 3_600), "hour");
     return RELATIVE.format(Math.trunc(seconds / 86_400), "day");
+}
+
+/** "Good Omens - Neil Gaiman & Terry Pratchett" → "Good Omens". */
+export function shortFandom(name: string): string {
+    const end = name.indexOf(" - ");
+    return end < 0 ? name : name.slice(0, end);
+}
+
+const RATING_WORDS = new Map([
+    ["G", "General"],
+    ["T", "Teen"],
+    ["M", "Mature"],
+    ["E", "Explicit"],
+    ["N", "Not rated"],
+]);
+
+/** A rating in one short word; the index's own label for any other code. */
+export function ratingWord(rating: CodeLabel): string {
+    return RATING_WORDS.get(rating.short) ?? rating.label;
 }

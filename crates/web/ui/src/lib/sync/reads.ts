@@ -7,6 +7,7 @@
 
 import type { ReadEventDto } from "@rawr/types/ReadEventDto";
 import type { ReadLogDto } from "@rawr/types/ReadLogDto";
+import { isoToDays } from "../days";
 import type { Store } from "../store";
 import { createStore } from "../store";
 import type { CacheStore } from "./cache";
@@ -48,19 +49,6 @@ export interface Reads {
     record: (event: ReadEventDto) => Promise<void>;
     /** Remove the last matching read on the server, then locally. */
     undo: (event: ReadEventDto) => Promise<void>;
-}
-
-/** Today's date in the reader's own time zone, as `YYYY-MM-DD`. */
-export function localToday(now = new Date()): string {
-    const month = String(now.getMonth() + 1).padStart(2, "0");
-    const day = String(now.getDate()).padStart(2, "0");
-    return `${now.getFullYear()}-${month}-${day}`;
-}
-
-/** `YYYY-MM-DD` → days since the Unix epoch, matching the wire format. */
-export function isoToDays(iso: string): number {
-    const [year, month, day] = iso.split("-").map(Number);
-    return Date.UTC(year!, month! - 1, day!) / 86_400_000;
 }
 
 export function summarise(log: ReadLogDto): Map<number, ReadSummary> {

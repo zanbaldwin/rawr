@@ -261,7 +261,7 @@ pub struct WorkColumns {
     pub chapters_total: Vec<i32>,
     /// `1`/`0`; kept numeric for typed-array parity.
     pub complete: Vec<u8>,
-    /// Raw Markdown, exactly as stored. Do not render as HTML unescaped.
+    /// Sanitised XHTML (see `rawr_xhtml::to_summary_xhtml`), exactly as stored.
     pub summary: Vec<Option<String>>,
     /// Days since the Unix epoch (UTC midnight).
     pub published: Vec<i32>,
@@ -546,7 +546,7 @@ pub struct MetadataDto {
     pub rating: RatingDto,
     pub warnings: Vec<WarningDto>,
     pub tags: Vec<TagDto>,
-    /// Raw Markdown, exactly as stored.
+    /// Sanitised XHTML (see `rawr_xhtml::to_summary_xhtml`), exactly as stored.
     pub summary: Option<String>,
     pub language: LanguageDto,
     pub chapters: ChaptersDto,

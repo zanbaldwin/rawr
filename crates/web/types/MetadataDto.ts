@@ -9,7 +9,7 @@ import type { WarningDto } from "./WarningDto";
 
 export type MetadataDto = { title: string, authors: Array<AuthorDto>, fandoms: Array<string>, series: Array<SeriesDto>, rating: RatingDto, warnings: Array<WarningDto>, tags: Array<TagDto>, 
 /**
- * Raw Markdown, exactly as stored.
+ * Sanitised XHTML (see `rawr_xhtml::to_summary_xhtml`), exactly as stored.
  */
 summary: string | null, language: LanguageDto, chapters: ChaptersDto, words: number, 
 /**

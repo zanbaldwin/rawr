@@ -59,7 +59,7 @@ chapters_total: Array<number>,
  */
 complete: Array<number>, 
 /**
- * Raw Markdown, exactly as stored. Do not render as HTML unescaped.
+ * Sanitised XHTML (see `rawr_xhtml::to_summary_xhtml`), exactly as stored.
  */
 summary: Array<string | null>, 
 /**

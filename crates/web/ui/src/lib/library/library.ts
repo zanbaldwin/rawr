@@ -70,7 +70,7 @@ export interface Library {
     /** -1 = "?" */
     chaptersTotal: Int32Array;
     complete: Uint8Array;
-    /** Raw Markdown or null. */
+    /** Sanitised XHTML, or null. */
     summary: (string | null)[];
     /** Days since epoch. */
     published: Int32Array;

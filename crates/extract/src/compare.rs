@@ -4,15 +4,16 @@ use crate::models::{Metadata, Version};
 use std::cmp::Ordering;
 
 impl Version {
-    /// Detect if this version appears to be a deletion notice.
+    /// Whether this version looks like a deletion notice that replaced `other`.
     ///
-    /// Authors sometimes replace their fic content with a brief message like
-    /// "This work has been removed by the author" rather than deleting the work.
-    /// This results in a "newer" version with almost no content.
+    /// Authors sometimes replace the content of a work with a brief message such
+    /// as "This work has been removed by the author" instead of deleting the work.
+    /// The result is a newer version with almost no content.
     ///
-    /// Returns true if `other` has significantly more content, suggesting `self`
-    /// might be a deletion notice.
-    fn appears_to_be_deletion_notice(&self, other: &Self) -> bool {
+    /// Returns `true` when this version has under half the chapters of `other`
+    /// and under a fifth of its size. Dates are not compared: a caller that needs
+    /// this version to be the newer one must check `metadata.last_modified`.
+    pub fn appears_to_be_deletion_notice(&self, other: &Self) -> bool {
         // Check if we have drastically fewer chapters (>50% reduction: ½ or 2x smaller)
         let chapters_reduced = self.metadata.chapters.written * 2 < other.metadata.chapters.written;
         // Check if we're much smaller (>80% size reduction: ⅕ or 5× smaller)

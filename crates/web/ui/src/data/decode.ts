@@ -4,14 +4,14 @@
 // notice by eye — that's why this module is the most-tested in the app).
 
 import type { LibraryIndex } from "@rawr/types/LibraryIndex";
-import type { Csr, Library, SeriesCsr } from "../types";
+import type { Csr, HistoryCsr, Library, SeriesCsr } from "../types";
 
 /** Bump whenever this module's output shape changes; cached copies with
  * another value are discarded and refetched. */
-export const SCHEMA = 1;
+export const SCHEMA = 2;
 
 /** The wire `format` this decoder understands. */
-export const WIRE_FORMAT = 1;
+export const WIRE_FORMAT = 2;
 
 export class DecodeError extends Error {}
 
@@ -46,6 +46,8 @@ export function assertIndexPayload(index: LibraryIndex): void {
     ["added", w.added],
     ["versions", w.versions],
     ["bytes", w.bytes],
+    ["notice", w.notice],
+    ["history", w.history],
   ];
   for (const [name, column] of columns) {
     if (column.length !== index.count) fail(`column ${name}: ${column.length} entries, expected ${index.count}`);
@@ -115,6 +117,23 @@ export function decode(index: LibraryIndex): Library {
     }
   }
 
+  const historyOffsets = new Uint32Array(count + 1);
+  for (let i = 0; i < count; i++) historyOffsets[i + 1] = historyOffsets[i]! + w.history[i]!.length;
+  const historyTotal = historyOffsets[count]!;
+  const history: HistoryCsr = {
+    offsets: historyOffsets,
+    updated: new Int32Array(historyTotal),
+    chapters: new Uint32Array(historyTotal),
+  };
+  cursor = 0;
+  for (const row of w.history) {
+    for (const point of row) {
+      history.updated[cursor] = point.updated;
+      history.chapters[cursor] = point.chapters;
+      cursor++;
+    }
+  }
+
   const words = Uint32Array.from(w.words);
   const updated = Int32Array.from(w.updated);
 
@@ -156,6 +175,8 @@ export function decode(index: LibraryIndex): Library {
     added: Float64Array.from(w.added),
     versions: Uint16Array.from(w.versions, (v) => Math.min(v, 0xffff)),
     bytes: Uint32Array.from(w.bytes),
+    notice: Uint8Array.from(w.notice),
+    history,
     perm: {
       // Wire order is already most-recently-added first.
       recent: permutationDesc(count, (i) => -i),

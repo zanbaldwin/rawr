@@ -93,6 +93,8 @@ describe("runQuery", () => {
       added: repeat((i) => 1_700_000_000 + i),
       versions: repeat(() => 1),
       bytes: repeat(() => 1_000),
+      notice: repeat(() => 0),
+      history: repeat(() => []),
     };
     const bigLib = decode(big);
     const start = performance.now();

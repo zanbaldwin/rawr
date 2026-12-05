@@ -30,7 +30,7 @@ type File = FileInfo<Processed>;
 
 /// Bump when the wire shape changes incompatibly; the client refuses
 /// payloads with an unexpected value and re-syncs.
-pub const INDEX_FORMAT: u32 = 1;
+pub const INDEX_FORMAT: u32 = 2;
 
 /// Bump when the `/versions` wire shape changes incompatibly.
 pub const VERSIONS_FORMAT: u32 = 1;
@@ -199,6 +199,17 @@ pub struct SeriesRef {
     pub pos: u32,
 }
 
+/// A version of a work other than its best one: a data point for estimating
+/// the work's chapter release cadence.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct VersionPoint {
+    /// Days since the Unix epoch (UTC midnight) of the version's last update.
+    pub updated: i32,
+    /// Chapters written in that version.
+    pub chapters: u32,
+}
+
 /// String tables referenced by index columns via `u32` positions.
 #[derive(Clone, Debug, Serialize)]
 #[cfg_attr(feature = "ts", derive(TS), ts(export))]
@@ -213,6 +224,9 @@ pub struct Dictionaries {
 }
 
 /// Columnar per-work data; every column has exactly `count` entries.
+///
+/// A row describes the work's best version; `added`, `versions`, `notice`
+/// and `history` also draw on its other versions.
 ///
 /// Numeric columns use dense sentinels rather than nulls so the client can
 /// back them with typed arrays: `chapters_total == -1` means "?", rating
@@ -260,6 +274,14 @@ pub struct WorkColumns {
     pub versions: Vec<u32>,
     /// Decompressed size of the best version, in bytes.
     pub bytes: Vec<u32>,
+    /// `1` when the library holds a version that looks like a deletion
+    /// notice of an older version of the same work (see
+    /// [`Version::appears_to_be_deletion_notice`]); `0` otherwise.
+    pub notice: Vec<u8>,
+    /// Every version except the best, oldest first, without duplicates and
+    /// without the best version's own point (already in `updated` and
+    /// `chapters`). Empty for most works, which have one version.
+    pub history: Vec<Vec<VersionPoint>>,
 }
 
 /// The whole-library sync payload.
@@ -351,6 +373,8 @@ impl LibraryIndex {
             added: Vec::with_capacity(works.len()),
             versions: Vec::with_capacity(works.len()),
             bytes: Vec::with_capacity(works.len()),
+            notice: Vec::with_capacity(works.len()),
+            history: Vec::with_capacity(works.len()),
         };
 
         for (work_id, versions) in works {
@@ -397,6 +421,18 @@ impl LibraryIndex {
             );
             columns.versions.push(u32::try_from(versions.len()).or_raise(|| ErrorKind::Index)?);
             columns.bytes.push(u32::try_from(best.length).or_raise(|| ErrorKind::Index)?);
+            columns.notice.push(u8::from(versions.iter().any(|(newer, _)| {
+                versions.iter().any(|(older, _)| {
+                    newer.metadata.last_modified > older.metadata.last_modified
+                        && newer.appears_to_be_deletion_notice(older)
+                })
+            })));
+            let best_point = version_point(best);
+            let mut history: Vec<VersionPoint> =
+                versions[1..].iter().map(|(v, _)| version_point(v)).filter(|p| *p != best_point).collect();
+            history.sort_unstable_by_key(|p| (p.updated, p.chapters));
+            history.dedup();
+            columns.history.push(history);
         }
 
         let (tag_names, tag_kinds) = tags.entries.into_iter().unzip();
@@ -424,6 +460,13 @@ fn author_entry(author: &Author) -> AuthorEntry {
     AuthorEntry {
         u: author.username.clone(),
         p: author.pseudonym.clone(),
+    }
+}
+
+fn version_point(version: &Version) -> VersionPoint {
+    VersionPoint {
+        updated: date_to_days(version.metadata.last_modified),
+        chapters: version.metadata.chapters.written,
     }
 }
 
@@ -1134,6 +1177,67 @@ mod tests {
         assert_eq!(index.dict.fandoms, vec!["Spider-Man", "Unrelated Fandom"]);
         // …and the double-tagged work references it exactly once.
         assert_eq!(index.works.fandoms, vec![vec![0], vec![1]]);
+    }
+
+    fn dated_version(work_id: u64, last_modified: Date, chapters: u32, length: u64) -> Version {
+        let mut v = version(work_id, &"a".repeat(64), "Work");
+        v.metadata.last_modified = last_modified;
+        v.metadata.chapters.written = chapters;
+        v.length = length;
+        v
+    }
+
+    fn build_index(works: Vec<Vec<Version>>) -> LibraryIndex {
+        let works: Vec<_> = works
+            .into_iter()
+            .map(|versions| (versions[0].metadata.work_id, versions.into_iter().map(|v| (v, vec![])).collect()))
+            .collect();
+        LibraryIndex::build(
+            "local",
+            UtcDateTime::from_unix_timestamp(1_800_000_000).unwrap(),
+            &works,
+            &FandomConfig::default(),
+        )
+        .expect("index builds")
+    }
+
+    #[test]
+    fn index_build_flags_newer_deletion_notices_only() {
+        let june = Date::from_calendar_date(2024, Month::June, 1).unwrap();
+        let july = Date::from_calendar_date(2024, Month::July, 1).unwrap();
+        let index = build_index(vec![
+            // A newer one-chapter stub replaced ten chapters.
+            vec![
+                dated_version(900_000_001, june, 10, 10_000),
+                dated_version(900_000_001, july, 1, 100),
+            ],
+            // The short version is the older one: an early draft, not a notice.
+            vec![
+                dated_version(900_000_002, july, 10, 10_000),
+                dated_version(900_000_002, june, 1, 100),
+            ],
+        ]);
+        assert_eq!(index.works.notice, vec![1, 0]);
+    }
+
+    #[test]
+    fn index_build_history_is_oldest_first_deduplicated_and_omits_the_best_point() {
+        let day = |month: Month| Date::from_calendar_date(2024, month, 1).unwrap();
+        let index = build_index(vec![
+            vec![
+                dated_version(900_000_001, day(Month::June), 5, 5_000),
+                dated_version(900_000_001, day(Month::March), 4, 4_000),
+                dated_version(900_000_001, day(Month::June), 5, 4_900),
+                dated_version(900_000_001, day(Month::January), 3, 3_000),
+                dated_version(900_000_001, day(Month::March), 4, 4_100),
+            ],
+            vec![dated_version(900_000_002, day(Month::June), 5, 5_000)],
+        ]);
+        let point = |month: Month, chapters: u32| VersionPoint {
+            updated: date_to_days(day(month)),
+            chapters,
+        };
+        assert_eq!(index.works.history, vec![vec![point(Month::January, 3), point(Month::March, 4)], vec![]]);
     }
 
     #[test]

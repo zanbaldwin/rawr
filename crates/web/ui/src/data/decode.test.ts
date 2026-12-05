@@ -45,6 +45,13 @@ describe("decode", () => {
     expect(lib.dict.authorsSearch[1]).toBe("beta bee");
   });
 
+  it("decodes history into per-work rows", () => {
+    const lib = decode(syntheticIndex());
+    expect(Array.from(lib.history.offsets)).toEqual([0, 0, 2, 2, 2]);
+    expect(Array.from(lib.history.updated)).toEqual([18_500, 18_800]);
+    expect(Array.from(lib.history.chapters)).toEqual([8, 9]);
+  });
+
   it("precomputes permutations that are true permutations", () => {
     const lib = decode(syntheticIndex());
     for (const perm of [lib.perm.recent, lib.perm.words, lib.perm.updated, titlePermutation(lib)]) {

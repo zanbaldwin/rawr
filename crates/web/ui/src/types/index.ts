@@ -20,6 +20,15 @@ export interface SeriesCsr {
   positions: Uint32Array;
 }
 
+/** Each work's other versions as (update day, chapters) points in CSR form,
+ * oldest first, for estimating its release cadence. */
+export interface HistoryCsr {
+  offsets: Uint32Array;
+  /** Days since epoch. */
+  updated: Int32Array;
+  chapters: Uint32Array;
+}
+
 export type SortKey = "recent" | "title" | "words" | "updated";
 
 /** The decoded library: struct-of-arrays over `count` works. */
@@ -73,6 +82,9 @@ export interface Library {
   added: Float64Array;
   versions: Uint16Array;
   bytes: Uint32Array;
+  /** 1 = the library holds a newer version that looks like a deletion notice. */
+  notice: Uint8Array;
+  history: HistoryCsr;
   /** Precomputed sort permutations; `title` is built lazily (collator
    * cost) and persisted once built. */
   perm: {

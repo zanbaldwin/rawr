@@ -6,7 +6,7 @@ import type { LibraryIndex } from "@rawr/types/LibraryIndex";
 /** A small but structurally complete payload. */
 export function syntheticIndex(): LibraryIndex {
   return {
-    format: 1,
+    format: 2,
     snapshot: "abc123",
     generated_at: 1_800_000_000,
     target: "local",
@@ -59,6 +59,16 @@ export function syntheticIndex(): LibraryIndex {
       added: [1_700_000_000, 1_700_000_100, 1_700_000_200, 1_700_000_300],
       versions: [1, 2, 1, 1],
       bytes: [10_000, 500_000, 2_000, 70_000],
+      notice: [0, 1, 0, 0],
+      history: [
+        [],
+        [
+          { updated: 18_500, chapters: 8 },
+          { updated: 18_800, chapters: 9 },
+        ],
+        [],
+        [],
+      ],
     },
   };
 }

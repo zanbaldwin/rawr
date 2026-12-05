@@ -20,8 +20,7 @@ ui-dev: require-node
 	$(NPM) run dev
 
 ui-check: require-node
-	$(NPM) run typecheck
-	$(NPM) run test
+	$(NPM) run check
 
 # Regenerate the committed TypeScript bindings; CI-style drift check:
 # `make types && git diff --exit-code -- crates/web/types`

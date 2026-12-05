@@ -1,0 +1,139 @@
+# AGENTS.md: rawr web UI
+
+This file is the guide for agents and developers who work on the web UI in `crates/web/ui`. Read it before you
+change code. The design decisions and the mockups are in `../docs/IDEAS.md` and `../docs/mockups/`. Mockup
+`7-catalogue.html` is the design that this app implements.
+
+## 1. Hard rules
+
+- **rawr never gets data from AO3.** Each feature uses only the index, the read log and the other `/api/v1`
+  endpoints. "Likely updated" is an estimate from a work's own dates.
+- **The whole index stays in the browser.** The app loads `GET /api/v1/index` once, keeps it in IndexedDB and
+  filters it in memory. There is no server-side search or paging.
+- **Never render the whole library.** The results show one page of 25 or 50 cards. Every other list is short or
+  has a "show all" control.
+- **The repository is public.** Sample and test data stay safe for work, with invented work IDs from 900,000,000.
+- **British English** in all text that a person reads. The name is `rawr`, in lowercase.
+
+## 2. Commands
+
+Run these from `crates/web/ui`, or use the `make` targets from the repository root.
+
+| Command          | What it does                                                               |
+| ---------------- | -------------------------------------------------------------------------- |
+| `npm run dev`    | Starts Vite with hot reload. It sends `/api` to `http://127.0.0.1:8080`.   |
+| `npm run build`  | Type-checks, then builds into `dist/`. `make assets` runs it.              |
+| `npm test`       | Runs the Vitest tests once.                                                |
+| `npm run check`  | Runs the type check, Biome and the tests. Run it before you report a task. |
+| `npm run format` | Formats and fixes with Biome.                                              |
+
+To develop against real data, start a server in another terminal, then run `npm run dev`:
+
+```sh
+cargo run -- --dry-run serve --bind 127.0.0.1:8080
+```
+
+`--dry-run` stops the server from changing the library, so an export or a read does not write files.
+
+## 3. Stack
+
+- **React 19** with the **React Compiler**, **Vite 8**, **TypeScript** in strict mode, **Vitest**, **Biome**.
+- The compiler memoises components. Do not add `useMemo` or `useCallback` for speed. Keep components pure and
+  state immutable. One exception: a value that `useDeferredValue` makes stale on purpose can need `useMemo`.
+- **Plain CSS** with the `@rawr/theme` package (`../theme`). A later task can convert the style sheet to Tailwind.
+- **Types from Rust:** the wire types are in `../types` (`@rawr/types`), made by ts-rs from
+  `crates/web/src/dto.rs`. Import each type from its own file. Never edit them by hand: run `make types`.
+- `erasableSyntaxOnly` is on: no `enum`, `namespace` or constructor parameter properties. Use string-literal unions.
+- Biome: 4-space indent, line width 120, the recommended rules and `useExhaustiveSwitchCases`. `noNonNullAssertion` is
+  off: with `noUncheckedIndexedAccess`, a `!` on a typed-array index is the normal idiom. Biome also formats
+  Markdown, so run `npm run format` after you edit a table in this file.
+
+## 4. Architecture
+
+### 4.1 Layers
+
+A layer can import only from the layers below it.
+
+| Layer    | Location                     | Can import                        | Contents                                                                                                             |
+| -------- | ---------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Entry    | `src/main.tsx`               | everything                        | Wiring only: create the adapters and give them to the core.                                                          |
+| UI       | `src/ui/`                    | core, React                       | Components that show state and send commands.                                                                        |
+| Adapters | `src/lib/platform/`          | core, browser APIs                | One adapter per core interface, and the browser wiring (sync triggers, the service worker). Thin. No business rules. |
+| Core     | `src/lib/` (all other parts) | other core modules, `@rawr/types` | Decoding, sync, search, facets, the queue, health. No browser APIs.                                                  |
+
+- **The core has no browser APIs.** It does not call `fetch`, `indexedDB`, `sessionStorage`, `setTimeout`,
+  `document` or `window`, and it does not read the clock with `Date.now()`. It gets these through parameters, so
+  that tests can control them. Biome blocks the globals in `src/lib/**`, except in `src/lib/platform/**` and tests.
+- **The UI has no I/O.** Components do not call `fetch` or storage APIs. They call the commands of the core objects
+  that `main.tsx` creates. Biome blocks `fetch`, `indexedDB`, `localStorage` and `sessionStorage` in `src/ui/**`.
+- **Expected outcomes are values.** A failed export or an offline server is a tagged union, not an exception. Every
+  `switch` on a union handles each case, with `return assertNever(value)` (`src/lib/result.ts`) in `default`.
+
+### 4.2 Data flow
+
+1. **Sync** (`lib/sync/`): `createSync` loads the cached `Library` from IndexedDB, then revalidates the index with
+   its ETag. `createReads` does the same for the read log. Both are stores (section 4.3).
+2. **Decode** (`lib/library/decode.ts`): the wire payload becomes a `Library`, a struct of typed arrays over all
+   works. Multi-value columns are compressed sparse rows (`Csr`). The decoder checks the payload's shape once.
+3. **Catalogue** (`lib/catalogue/`): from the library, the read log and today's date, the catalogue derives what
+   each work's facets, status, read state and cadence estimate are. It builds this once per change of its inputs.
+4. **Query** (`lib/catalogue/query.ts`): the catalogue state (search words, facet choices, ranges, sort) gives the
+   matching works in order, the count of each facet value, and how many hidden works matched.
+5. **UI**: the results show one page of cards. The entry drawer, the queue and the Stats page read the same
+   catalogue.
+
+### 4.3 State
+
+- **Stores.** `createStore` (`lib/store.ts`) holds a value and tells listeners when it changes. The value keeps its
+  identity until it changes. `useStore` (`ui/use-store.ts`) reads a store into React with `useSyncExternalStore`.
+- **The address holds the view.** The hash router (`lib/platform/router.ts`) keeps the route in a store. The
+  catalogue state (search, filters, sort, page) and the open entry live in the hash query, so back, forward, a
+  reload and a bookmark keep them. `lib/catalogue/catalogue-url.ts` converts both ways and tolerates junk: a
+  hand-typed address must never break the page. Values travel by name, never by dictionary index.
+- **The session holds the queue.** The consideration queue, the hidden works and the chosen work are in
+  `sessionStorage` through the `ValueStore` interface. They stay after a reload and end when the tab closes.
+  "Reset" clears them.
+- **Page state on `<body>`.** `useBodyState` sets `data-*` attributes on `<body>` (the view, the folded panes, the
+  open entry). The style sheet reads them.
+
+### 4.4 Routes
+
+| Hash                  | View                                                          |
+| --------------------- | ------------------------------------------------------------- |
+| `#/`                  | The catalogue. Its query holds the catalogue state.           |
+| `#/queue`             | The queue: the line-up and the comparison.                    |
+| `#/stats`             | Stats: the totals, Health, the device and sync panel, upload. |
+| any, with `work=<id>` | The entry drawer for one work, over the view.                 |
+
+Old addresses still work: `#/works/<id>` opens that entry over the catalogue, and `#/upload` and `#/about` open
+Stats.
+
+## 5. Markup and style
+
+The markup follows the semantic rules of the mockups:
+
+- **No `<div>`.** Use `<span>` only as a neutral inline wrapper.
+- **Classes only on buttons:** `primary`, `quiet`, `danger`. No other `class` or `className`.
+- **`data-*` holds state or a variant value** (`data-state`, `data-view`, `data-rating`, `data-kind`,
+  `data-status`), never a renamed class. Prefer native and ARIA state: `hidden`, `open`, `disabled`,
+  `aria-current`, `aria-pressed`, `aria-expanded`, `aria-sort`.
+- **`id` marks a component root** or a unique part. CSS selects repeated parts by element inside their root.
+- **Inline `style` carries data custom properties only**, for example `style={{ "--n": 42 }}` for a share bar.
+- **Element meanings:** `<cite>` a work title, `<data value>` IDs and counts, `<time dateTime>` dates, `<mark>` a
+  rubber stamp, `<menu><li><button>` a group of buttons, `<dl>` facts, `<dialog>` overlays, `<search>` the search
+  region, `<output>` computed values, `<small>` side notes, `<article>` one work, `<details>` a collapsible group.
+- **The style sheet** (`src/assets/app.css`) imports `@rawr/theme`, then has one block per component, in page
+  order, each with its own `@media` rules. Use the theme's tokens, never fixed colours, so both themes work.
+- **Icons** are symbols in `@rawr/theme/icons.svg`. `Icon` (`ui/icon.tsx`) shows one with `<use>`.
+- **The theme** follows the system's light or dark setting through `data-theme` on `<html>`.
+- **Words and numbers:** format them with the helpers in `lib/wording.ts`. Show each date with `Time`
+  (`ui/time.tsx`), which renders `<time>` with its ISO `dateTime`.
+
+## 6. Tests
+
+- Tests live next to the code as `*.test.ts`. They run in Node. A test that needs a DOM starts with the comment
+  `// @vitest-environment happy-dom`.
+- Test the core: decoding, search, facets, queries, the URL conversion, the queue session, health and the cadence
+  estimate. Each test protects behaviour that a person relies on. Do not test that a function calls another, and do
+  not test cases that cannot happen.
+- `lib/library/fixture.ts` builds small synthetic indexes for tests.

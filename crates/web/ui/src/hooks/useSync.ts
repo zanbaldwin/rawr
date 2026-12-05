@@ -1,17 +1,17 @@
 import { reads, sync } from "../data/instance";
-import type { ReadsState } from "../data/reads";
-import type { SyncState } from "../data/sync";
-import type { Library } from "../types";
-import { useStore } from "./useStore";
+import type { Library } from "../lib/library/library";
+import type { ReadsState } from "../lib/sync/reads";
+import type { SyncState } from "../lib/sync/sync";
+import { useStore } from "../ui/use-store";
 
 export function useSyncState(): SyncState {
-  return useStore(sync.syncStore);
+    return useStore(sync.syncStore);
 }
 
 export function useLibrary(): Library | null {
-  return useStore(sync.libraryStore);
+    return useStore(sync.libraryStore);
 }
 
 export function useReads(): ReadsState {
-  return useStore(reads.readsStore);
+    return useStore(reads.readsStore);
 }

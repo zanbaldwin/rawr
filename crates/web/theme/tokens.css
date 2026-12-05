@@ -1,0 +1,124 @@
+/* Tokens ------------------------------------------------------------------- */
+
+:root {
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, P052, "URW Palladio L", "Book Antiqua", Georgia, serif;
+    /* For pages with much text to skim */
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+    --mono: "Courier New", "Nimbus Mono PS", Courier, ui-monospace, monospace;
+    --gutter: 10px;
+    /* Typed text bleeds a little into the paper */
+    --ink-bleed: 0 0 0.4px currentColor;
+}
+
+:root {
+    color-scheme: light;
+    --desk: #e6d6b3;
+    --desk-ink: #2b2420;
+    --desk-muted: #5c4f41;
+    --desk-line: #c4ad80;
+
+    --sheet: #fcf8ee;
+    --side: #f5ecd8;
+    --well: #efe4cb;
+    --ink: #2b2420;
+    --muted: #65584a;
+    --faint: #7a6d5b;
+    --line: #dccfb2;
+    --line-soft: #e9dfc8;
+    --sheet-edge: #dccfb2;
+    --rule: #c3d2e4;
+    --red-rule: #cf8577;
+    --hl: #f6e2b8;
+    --sel: #ece0c4;
+
+    --rust: #8c2d19;
+    --rust-hover: #74230f;
+    --on-rust: #fdf3e4;
+    --blue: #2c4f7c;
+    --green: #3c6b35;
+    --violet: #5d3a78;
+    --grey: #5f574d;
+
+    --o-dl: #3c6b35;
+    --o-arch: #2c4f7c;
+    --o-seen: #a99d8b;
+    --o-unav: #94650f;
+    --o-fail: #b3361d;
+    --o-page: #2b2420;
+
+    --fill: #2b2420;
+    --verbose: #55749a;
+    --rail: #b9ab8e;
+
+    --live: #355f30;
+    --live-ink: #f6efdc;
+    --live-line: #355f30;
+    --stop: #c99a3a;
+    --stop-ink: #2b2014;
+    --stop-on: #fbefd6;
+    --flag: #8c2d19;
+    --flag-deep: #6e2313;
+    --flag-ink: #fdf3e4;
+
+    --shadow: 0 1px 0 rgba(90, 64, 24, 0.2), 0 8px 18px -10px rgba(70, 45, 10, 0.5);
+    --shadow-big: 0 0 0 1px rgba(90, 64, 24, 0.18), 0 18px 48px -12px rgba(50, 30, 5, 0.55);
+    --scrim: rgba(43, 32, 18, 0.32);
+    --stamp-blend: multiply;
+}
+
+/* The dark theme. The page sets `data-theme` on <html> from the theme setting, or from the browser's own setting. */
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    /* The desk is the darkest thing in the room. The sheets sit above it, lit by the lamp. */
+    --desk: #140f0b;
+    --desk-ink: #ebe2d0;
+    --desk-muted: #a89b86;
+    --desk-line: #3a2d22;
+
+    --sheet: #2a2620;
+    --side: #24201b;
+    --well: #1b1814;
+    --ink: #ebe2d0;
+    --muted: #b3a792;
+    --faint: #9c917f;
+    --line: #423b31;
+    --line-soft: #35302a;
+    --sheet-edge: #3b352c;
+    --rule: rgba(152, 176, 206, 0.14);
+    --red-rule: #a14e3b;
+    --hl: #3d3423;
+    --sel: #363129;
+    --fill: #d3c6a8;
+    --verbose: #8e9db1;
+    --rail: #5a5145;
+
+    --rust: #e0684b;
+    --rust-hover: #ea7d62;
+    --on-rust: #1a110b;
+    --blue: #9db7d6;
+    --green: #9cc08e;
+    --violet: #c2a9d6;
+    --grey: #b9ad9b;
+
+    --o-dl: #8bb67d;
+    --o-arch: #7ea2ce;
+    --o-seen: #7b7267;
+    --o-unav: #d3a24b;
+    --o-fail: #e2634d;
+    --o-page: #d3c6a8;
+
+    --live: #27452c;
+    --live-ink: #dcebd0;
+    --live-line: #6aa860;
+    --stop: #6f5216;
+    --stop-ink: #fbefd2;
+    --stop-on: #2a1e08;
+    --flag: #a5381f;
+    --flag-deep: #5c2114;
+    --flag-ink: #fdf3e4;
+
+    --shadow: 0 1px 0 rgba(0, 0, 0, 0.6), 0 12px 26px -10px rgba(0, 0, 0, 0.9);
+    --shadow-big: 0 0 0 1px rgba(0, 0, 0, 0.65), 0 20px 50px -12px rgba(0, 0, 0, 0.95);
+    --scrim: rgba(6, 4, 2, 0.62);
+    --stamp-blend: normal;
+}

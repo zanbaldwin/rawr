@@ -1,0 +1,268 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: the rules are grouped by component, in page order, so a later block can hold a less specific selector than an earlier one. Their selectors do not compete. */
+
+/* Primitives ----------------------------------------------------------------- */
+
+/* Icons from the sprite */
+svg:has(> use) {
+    width: 14px;
+    height: 14px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* Buttons: small is the default size */
+button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 1.75rem;
+    padding: 0.2rem 0.55rem;
+    font: 600 0.84rem / 1.1 var(--serif);
+    color: var(--ink);
+    background: transparent;
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    white-space: nowrap;
+    cursor: pointer;
+    &:hover {
+        background: color-mix(in srgb, var(--ink) 7%, transparent);
+    }
+    &[aria-disabled="true"] {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+    &:has(> svg):not(:has(> span)) {
+        width: 1.75rem;
+        padding: 0;
+    }
+}
+.primary {
+    background: var(--rust);
+    border-color: var(--rust);
+    color: var(--on-rust);
+    &:hover {
+        background: var(--rust-hover);
+        border-color: var(--rust-hover);
+    }
+}
+.quiet {
+    border-color: transparent;
+    color: var(--muted);
+    &:hover {
+        color: var(--ink);
+    }
+}
+.danger {
+    color: var(--o-fail);
+}
+.primary.danger {
+    background: var(--o-fail);
+    border-color: var(--o-fail);
+    color: var(--on-rust);
+    &:hover {
+        background: color-mix(in srgb, var(--o-fail) 85%, var(--ink));
+        border-color: color-mix(in srgb, var(--o-fail) 85%, var(--ink));
+    }
+}
+
+/* Every group of command buttons is a menu of list items */
+menu {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    & > li {
+        display: contents;
+    }
+}
+
+/* Form fields: a label wraps its text and its control */
+label {
+    display: grid;
+    gap: 0.25rem;
+    font-style: italic;
+    color: var(--muted);
+    font-size: 0.92rem;
+    &:has(> input:is([type="checkbox"], [type="radio"])) {
+        grid-template-columns: auto 1fr;
+        gap: 0.5rem;
+        align-items: start;
+        font-style: normal;
+        color: inherit;
+        font-size: inherit;
+    }
+}
+input,
+textarea {
+    font: inherit;
+    color: inherit;
+}
+input:not([type="checkbox"], [type="radio"]),
+textarea {
+    width: 100%;
+    min-height: 2.2rem;
+    padding: 0.35rem 0.55rem;
+    font: 400 0.9rem / 1.5 var(--mono);
+    color: var(--ink);
+    background-color: color-mix(in srgb, var(--sheet) 60%, white);
+    border: 1px solid color-mix(in srgb, var(--ink) 40%, transparent);
+    border-radius: 2px;
+    [data-theme="dark"] & {
+        background-color: var(--well);
+    }
+    &:focus-visible {
+        outline-offset: 1px;
+    }
+}
+/* A field's problem: the control is marked invalid, and the problem's text follows the control in its label */
+:is(input, textarea)[aria-invalid="true"] {
+    border-color: var(--o-fail);
+}
+label > [aria-invalid="true"] ~ small {
+    grid-column: 1 / -1;
+    font-style: normal;
+    font-size: 0.84rem;
+    color: var(--o-fail);
+}
+input[inputmode="numeric"] {
+    width: 7ch;
+    text-align: right;
+}
+input:is([type="checkbox"], [type="radio"]) {
+    margin: 0.22rem 0 0;
+    width: 1rem;
+    height: 1rem;
+    accent-color: var(--rust);
+}
+fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    display: grid;
+    gap: 0.45rem;
+}
+legend {
+    padding: 0;
+    margin-bottom: 0.45rem;
+    font-weight: 700;
+}
+
+/* The rubber stamp */
+mark {
+    --c: var(--rust);
+    display: inline-block;
+    position: relative;
+    font: 700 0.68rem / 1 var(--mono);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--c);
+    background: transparent;
+    border: 2px solid var(--c);
+    border-radius: 3px;
+    padding: 0.32em 0.5em 0.26em 0.6em;
+    transform: rotate(var(--r, -2deg));
+    mix-blend-mode: var(--stamp-blend);
+    opacity: 0.92;
+    &::after {
+        content: "";
+        position: absolute;
+        inset: -3px;
+        pointer-events: none;
+        background:
+            radial-gradient(circle at 20% 35%, var(--surface, var(--sheet)) 0 0.6px, transparent 1.1px) 0 0 / 6px 5px,
+            radial-gradient(circle at 70% 70%, var(--surface, var(--sheet)) 0 0.5px, transparent 1px) 2px 1px / 5px 7px,
+            radial-gradient(circle at 40% 50%, var(--surface, var(--sheet)) 0 0.9px, transparent 1.5px) 1px 3px / 13px
+            11px,
+            linear-gradient(
+                103deg,
+                transparent 30%,
+                color-mix(in srgb, var(--surface, var(--sheet)) 45%, transparent) 52%,
+                transparent 74%
+            );
+        opacity: 0.75;
+    }
+}
+
+/* The one place that maps an outcome to its colour */
+[data-outcome="page"] {
+    --c: var(--o-page);
+}
+[data-outcome="downloaded"] {
+    --c: var(--o-dl);
+}
+[data-outcome="archived"] {
+    --c: var(--o-arch);
+}
+[data-outcome="seen"] {
+    --c: var(--o-seen);
+}
+[data-outcome="unavailable"] {
+    --c: var(--o-unav);
+}
+[data-outcome="failed"] {
+    --c: var(--o-fail);
+}
+[data-outcome="wait"],
+[data-outcome="held"] {
+    --c: var(--violet);
+}
+[data-outcome="delivered"] {
+    --c: var(--green);
+}
+[data-outcome="pending"] {
+    --c: var(--grey);
+}
+
+/* The outcome bar and the outcome legend */
+p[role="img"]:has(> [data-outcome]) {
+    display: flex;
+    height: 8px;
+    gap: 2px;
+    border-radius: 4px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+    & > span {
+        display: block;
+        flex: var(--n);
+        min-width: 3px;
+        background: var(--c);
+    }
+}
+figure > ul {
+    display: flex;
+    flex-wrap: wrap;
+    color: var(--muted);
+    & > li {
+        display: inline-flex;
+        align-items: center;
+    }
+    & > li::before {
+        content: "";
+        flex: none;
+        border-radius: 1px;
+        background: var(--c);
+    }
+}
+
+/* Monospace: code and samp are typed, with a little ink bleed */
+code,
+samp,
+data,
+time {
+    font-family: var(--mono);
+}
+code,
+samp {
+    text-shadow: var(--ink-bleed);
+}
+data,
+time,
+output {
+    font-variant-numeric: tabular-nums;
+}

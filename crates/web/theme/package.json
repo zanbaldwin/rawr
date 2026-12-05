@@ -1,0 +1,5 @@
+{
+    "name": "@rawr/theme",
+    "description": "rawr's look: colour tokens for the light and dark themes, base rules, shared controls and icons.",
+    "private": true
+}

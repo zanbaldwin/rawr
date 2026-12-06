@@ -1,36 +1,26 @@
-# Build orchestration for the two-toolchain reality: cargo owns the
-# binaries, npm owns app/ui. Cargo never shells out to npm — a
-# release build of rawr with the `web` feature *fails* if `make assets`
-# hasn't run.
-
 NPM := npm --prefix app/ui
-
-.PHONY: require-node ui-install assets ui-dev ui-check types check deploy
 
 require-node:
 	@command -v npm >/dev/null || { echo >&2 'npm not found; install Node (see .nvmrc)'; exit 1; }
+.PHONY: require-node
+.SILENT: require-node
 
-ui-install: require-node
-	$(NPM) ci
+install: require-node
+	npm --prefix app/ui clean-install
+.PHONY: install
+.SILENT: install
 
-assets: require-node
-	$(NPM) run build
-
-ui-dev: require-node
-	$(NPM) run dev
-
-ui-check: require-node
-	$(NPM) run check
-
-# Regenerate the committed TypeScript bindings; CI-style drift check:
-# `make types && git diff --exit-code -- app/types`
 types:
 	cargo test -p rawr-web --features ts
+.PHONY: types
+.SILENT: types
 
-check:
-	cargo check --workspace
-	cargo check -p rawr-web --no-default-features
+app: require-node install
+	$(NPM) run build
+.PHONY: app
+.SILENT: app
 
-# A local release deploy must never embed a stale frontend.
-deploy: assets
+build: app
 	cargo deploy -p rawr-cli --all-features
+.PHONY: build
+.SILENT: build

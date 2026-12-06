@@ -96,7 +96,7 @@ export function search(fields: SearchFields, terms: readonly string[]): Uint32Ar
     return scores;
 }
 
-export interface Segment {
+interface Segment {
     text: string;
     match: boolean;
 }

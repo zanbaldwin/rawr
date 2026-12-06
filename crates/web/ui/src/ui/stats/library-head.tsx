@@ -12,23 +12,23 @@ import { Icon } from "../icon";
 import { lengthSpanText } from "./chart-text";
 import type { ChangeSelection } from "./library";
 
-interface Chip {
+interface ChartFilter {
     key: ChartKey;
     /** The small heading: which chart. */
     kind: string;
     text: string;
 }
 
-/** One slip for each chart with a choice, in page order. */
-function chipsOf({ facets }: Catalogue, columns: ChartColumns, selection: ChartSelection): Chip[] {
-    const chips: Chip[] = [];
+/** One filter for each chart with a choice, in page order. */
+function filtersOf({ facets }: Catalogue, columns: ChartColumns, selection: ChartSelection): ChartFilter[] {
+    const filters: ChartFilter[] = [];
     if (selection.length) {
-        chips.push({ key: "length", kind: facets.length.label, text: lengthSpanText(selection.length) });
+        filters.push({ key: "length", kind: facets.length.label, text: lengthSpanText(selection.length) });
     }
     if (selection.year) {
         const { first, last } = selection.year;
         const text = first === last ? `${first}` : `${first}–${last}`;
-        chips.push({ key: "year", kind: facets[selection.yearOf].label, text });
+        filters.push({ key: "year", kind: facets[selection.yearOf].label, text });
     }
     for (const key of PICK_KEYS) {
         const keys = selection.picked[key];
@@ -40,16 +40,16 @@ function chipsOf({ facets }: Catalogue, columns: ChartColumns, selection: ChartS
             key === "fandom" && names.length > 2
                 ? `${names[0]}, ${names[1]} and ${names.length - 2} more`
                 : names.join(", ");
-        chips.push({
+        filters.push({
             key,
             kind: facets[key].label,
             text: key === "status" || key === "read" ? text.toLowerCase() : text,
         });
     }
-    return chips;
+    return filters;
 }
 
-const chipId = (key: ChartKey) => `stats-chip-${key}`;
+const filterId = (key: ChartKey) => `stats-filter-${key}`;
 
 interface Props {
     catalogue: Catalogue;
@@ -59,14 +59,14 @@ interface Props {
     change: ChangeSelection;
 }
 
-/** The head of the charts: the count, the choices as removable slips, and the way to the catalogue. */
+/** The head of the charts: the count, the choices as removable filters, and the way to the catalogue. */
 export function LibraryHead({ catalogue, library, counts, selection, change }: Props) {
     const { router, chartSelection, chartLibraryStore } = useApp();
     const { matched } = counts;
     const { visible } = library;
     const hiddenCount = catalogue.library.count - visible;
-    const chips = chipsOf(catalogue, library.columns, selection);
-    // A removed slip takes the focus with it: give it to the slip in its place, the one before, or the heading.
+    const filters = filtersOf(catalogue, library.columns, selection);
+    // A removed filter takes the focus with it: give it to the filter in its place, the one before, or the heading.
     const focusNext = useRef<string | null>(null);
     useEffect(() => {
         if (focusNext.current === null) return;
@@ -74,9 +74,9 @@ export function LibraryHead({ catalogue, library, counts, selection, change }: P
         focusNext.current = null;
     });
     const remove = (key: ChartKey, at: number) => {
-        const rest = chips.filter((chip) => chip.key !== key);
+        const rest = filters.filter((filter) => filter.key !== key);
         const next = rest[Math.min(at, rest.length - 1)];
-        focusNext.current = next ? chipId(next.key) : "stats-title";
+        focusNext.current = next ? filterId(next.key) : "stats-title";
         change((current) => clearChart(current, key));
     };
     const showWorks = () => {
@@ -99,14 +99,14 @@ export function LibraryHead({ catalogue, library, counts, selection, change }: P
                 ends. */}
             <p id="stats-count">
                 <data value={matched}>{formatNumber(matched)}</data>
-                {chips.length > 0 ? ` of ${formatNumber(visible)} works` : matched === 1 ? " work" : " works"}
+                {filters.length > 0 ? ` of ${formatNumber(visible)} works` : matched === 1 ? " work" : " works"}
             </p>
-            <menu id="stats-chips" aria-label="Chart choices" hidden={chips.length === 0}>
-                {chips.map(({ key, kind, text }, at) => (
+            <menu id="stats-filters" aria-label="Chart choices" hidden={filters.length === 0}>
+                {filters.map(({ key, kind, text }, at) => (
                     <li key={key}>
                         <button
                             type="button"
-                            id={chipId(key)}
+                            id={filterId(key)}
                             aria-label={`Remove ${kind}: ${text}`}
                             onClick={() => remove(key, at)}
                         >
@@ -123,7 +123,7 @@ export function LibraryHead({ catalogue, library, counts, selection, change }: P
                         className="quiet"
                         type="button"
                         id="stats-reset"
-                        hidden={chips.length < 2}
+                        hidden={filters.length < 2}
                         onClick={() => {
                             focusNext.current = "stats-title";
                             change(clearCharts);
@@ -138,7 +138,7 @@ export function LibraryHead({ catalogue, library, counts, selection, change }: P
                         className="primary"
                         type="button"
                         id="stats-show"
-                        hidden={chips.length === 0}
+                        hidden={filters.length === 0}
                         disabled={matched === 0}
                         onClick={showWorks}
                     >

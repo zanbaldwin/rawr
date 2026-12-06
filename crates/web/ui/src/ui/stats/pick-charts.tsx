@@ -3,7 +3,7 @@ import { scaleOf } from "../../lib/stats/scale";
 import type { ChartSelection } from "../../lib/stats/selection";
 import { isPicked, pressPick } from "../../lib/stats/selection";
 import { formatNumber } from "../../lib/wording";
-import { inkOf } from "../catalogue/facet-value";
+import { inkOf } from "../ink";
 import { ghostStyle, shareStyle } from "../share";
 import { ChartTable } from "./chart-table";
 import type { ChangeSelection } from "./library";

@@ -3,13 +3,13 @@ import { useState } from "react";
 import type { Work } from "../../lib/catalogue/work";
 import { dayToIso, isoToDays } from "../../lib/days";
 import { serverState } from "../../lib/sync/sync";
-import { describeFailure, formatDay } from "../../lib/wording";
+import { describeFailure, formatDay, NEEDS_SERVER } from "../../lib/wording";
 import { useApp } from "../app-context";
 import { Icon } from "../icon";
 import { useSay } from "../said";
 import { useStore } from "../use-store";
 import type { Outcome } from "./get-work";
-import { GetWork, NEEDS_SERVER, useExport } from "./get-work";
+import { GetWork, useExport } from "./get-work";
 
 /** What you can do with the work, always in reach. All but opening it on AO3 need the server. */
 export function EntryActions({ work }: { work: Work }) {

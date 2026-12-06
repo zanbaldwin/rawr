@@ -57,6 +57,7 @@ export function UploadDialog({ open, onClose }: Props) {
     const dialog = useRef<HTMLDialogElement>(null);
     const busy = uploading(list);
     const offline = server === "offline";
+    const reachable = server === "reachable";
 
     useEffect(() => {
         const element = dialog.current;
@@ -93,7 +94,7 @@ export function UploadDialog({ open, onClose }: Props) {
                 <input
                     type="file"
                     multiple
-                    disabled={offline || busy}
+                    disabled={!reachable || busy}
                     aria-describedby={offline ? "upload-offline" : undefined}
                     onChange={(event) => {
                         void uploads.start(Array.from(event.target.files ?? []));

@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { flushSync } from "react-dom";
 import type { Catalogue } from "../../lib/catalogue/catalogue";
 import type { Work } from "../../lib/catalogue/work";
@@ -13,6 +12,7 @@ import { useExport } from "../entry/get-work";
 import { Icon } from "../icon";
 import { StatusLine, useStatusLine } from "../status-line";
 import { useBodyState } from "../use-body-state";
+import { useConfirm } from "../use-confirm";
 import { useFold } from "../use-fold";
 import { useStore } from "../use-store";
 import { useTitle } from "../use-title";
@@ -22,7 +22,7 @@ import { Lineup } from "./lineup";
 import { QueueEmpty } from "./queue-empty";
 
 /** Where a candidate's buttons are. Each place has a title button per candidate, which takes the focus back. */
-export type Area = "lineup" | "compare";
+type Area = "lineup" | "compare";
 
 export function titleId(area: Area, id: number): string {
     return `${area}-${id}`;
@@ -62,7 +62,7 @@ export function QueueView({ catalogue }: { catalogue: Catalogue }) {
     const { work: entryId, update } = useCatalogueState(catalogue);
     const { queue, hidden, chosen } = useStore(session.sessionStore);
     const [fold, setFold] = useFold("lineup");
-    const [asking, setAsking] = useState(false);
+    const { asking, ask, close } = useConfirm("reset-ask", "reset-keep");
     const { line, report } = useStatusLine();
     const { exporting, exportWork } = useExport();
     const candidates = worksOf(catalogue, queue);
@@ -73,7 +73,6 @@ export function QueueView({ catalogue }: { catalogue: Catalogue }) {
     const empty = candidates.length === 0 && hiddenWorks.length === 0;
 
     useBodyState("lineup", fold);
-    useBodyState("detail", entryRow === null ? "closed" : "open");
     useTitle(entryRow === null ? "Considering: rawr" : `${catalogue.library.title[entryRow]}: rawr`);
     const show = (id: number | null, replace = false) =>
         router.navigate(viewHash(router.routeStore.get(), "queue", id), { replace });
@@ -83,14 +82,10 @@ export function QueueView({ catalogue }: { catalogue: Catalogue }) {
         const to = walked[at + step];
         if (at >= 0 && to !== undefined) show(catalogue.library.id[to]!, true);
     };
-    const ask = (open: boolean) => {
-        flushSync(() => setAsking(open));
-        document.getElementById(open ? "reset-keep" : "reset-ask")?.focus();
-    };
     const reset = () => {
         flushSync(() => {
             session.reset();
-            setAsking(false);
+            close();
             report("The queue is empty and every hidden work is back.");
         });
         document.getElementById("queue-back")?.focus();

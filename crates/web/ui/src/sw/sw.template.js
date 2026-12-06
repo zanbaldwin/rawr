@@ -5,8 +5,6 @@
 // immune to Safari's Range/Cache-API traps. Stateless on purpose: iOS
 // can drop the worker context at any time.
 
-/* eslint-disable no-restricted-globals */
-
 const VERSION = "__VERSION__";
 const CACHE = `rawr-${VERSION}`;
 const PRECACHE = __PRECACHE__;

@@ -11,7 +11,7 @@ import type { Csr, HistoryCsr, Library, SeriesCsr } from "./library";
 export const SCHEMA = 2;
 
 /** The wire `format` this decoder understands. */
-export const WIRE_FORMAT = 2;
+const WIRE_FORMAT = 2;
 
 export class DecodeError extends Error {}
 

@@ -16,7 +16,7 @@ interface Props {
     onChange: Update;
 }
 
-interface FilterSlip {
+interface ShownFilter {
     key: string;
     /** The small heading: what kind of filter. */
     kind: string;
@@ -27,7 +27,7 @@ interface FilterSlip {
     preset?: true;
 }
 
-function slipOf(catalogue: Catalogue, applied: Applied): FilterSlip {
+function shownFilter(catalogue: Catalogue, applied: Applied): ShownFilter {
     switch (applied.kind) {
         case "words":
             return {
@@ -88,19 +88,19 @@ function slipOf(catalogue: Catalogue, applied: Applied): FilterSlip {
     }
 }
 
-/** The filters in force, one removable slip each. */
+/** The filters in force, one removable button each. */
 export function AppliedFilters({ catalogue, state, onChange }: Props) {
     const menu = useRef<HTMLMenuElement>(null);
-    /** Where the removed slip was, and the state it was removed from. */
+    /** Where the removed filter was, and the state it was removed from. */
     const removed = useRef<{ at: number; from: CatalogueState } | null>(null);
     const applied = appliedFilters(state);
-    // A removed slip takes the focus with it: give it to the slip now in its place, the one before, or the search.
+    // A removed filter takes the focus with it: give it to the filter now in its place, the one before, or the search.
     useEffect(() => {
         if (removed.current === null || removed.current.from === state) return;
         const { at } = removed.current;
         removed.current = null;
-        const slips = menu.current?.querySelectorAll<HTMLElement>("li > button") ?? [];
-        const target = applied.length === 0 ? null : slips[Math.min(at, applied.length - 1)];
+        const buttons = menu.current?.querySelectorAll<HTMLElement>("li > button") ?? [];
+        const target = applied.length === 0 ? null : buttons[Math.min(at, applied.length - 1)];
         (target ?? document.getElementById("q"))?.focus();
     });
     const change = (next: Change, at: number) => {
@@ -111,19 +111,19 @@ export function AppliedFilters({ catalogue, state, onChange }: Props) {
     return (
         <menu id="applied" aria-label="Applied filters" hidden={applied.length === 0} ref={menu}>
             {applied.map((filter, at) => {
-                const slip = slipOf(catalogue, filter);
+                const shown = shownFilter(catalogue, filter);
                 return (
-                    <li key={slip.key}>
+                    <li key={shown.key}>
                         <button
                             type="button"
-                            data-state={slip.state}
-                            data-kind={slip.preset ? "preset" : undefined}
-                            aria-label={slip.label}
-                            title={slip.title}
+                            data-state={shown.state}
+                            data-kind={shown.preset ? "preset" : undefined}
+                            aria-label={shown.label}
+                            title={shown.title}
                             onClick={() => change((current) => removeApplied(current, filter), at)}
                         >
-                            <small>{slip.kind}</small>
-                            <span>{slip.text}</span>
+                            <small>{shown.kind}</small>
+                            <span>{shown.text}</span>
                             <Icon name="x" />
                         </button>
                     </li>

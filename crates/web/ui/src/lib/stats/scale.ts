@@ -5,7 +5,7 @@ const FIT_BELOW = 0.3;
 /** Room over the largest match on a fitted scale, so that the ghost shows that the library runs on. */
 const HEADROOM = 1.08;
 
-export interface Scale {
+interface Scale {
     fitted: boolean;
     /** What the whole plot stands for. */
     top: number;

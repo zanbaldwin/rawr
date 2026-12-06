@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
-import { flushSync } from "react-dom";
 import type { StorageUse } from "../../lib/app";
 import type { ServerState } from "../../lib/sync/sync";
 import { serverState } from "../../lib/sync/sync";
-import { formatAge, formatBytes, formatNumber } from "../../lib/wording";
+import { describeFailure, formatAge, formatBytes, formatNumber, NEEDS_SERVER } from "../../lib/wording";
 import { useApp } from "../app-context";
-import { NEEDS_SERVER } from "../entry/get-work";
 import { Icon } from "../icon";
 import type { Report } from "../status-line";
+import { useConfirm } from "../use-confirm";
 import { useStore } from "../use-store";
 
 const SERVER_WORDS: Readonly<Record<ServerState, string>> = {
@@ -22,7 +21,7 @@ export function Device({ report }: { report: Report }) {
     const state = useStore(sync.syncStore);
     const library = useStore(sync.libraryStore);
     const [used, setUsed] = useState<StorageUse | null>(null);
-    const [asking, setAsking] = useState(false);
+    const { asking, ask } = useConfirm("clear-ask", "clear-keep");
 
     useEffect(() => {
         let current = true;
@@ -38,13 +37,9 @@ export function Device({ report }: { report: Report }) {
         await sync.refresh();
         const { error } = sync.syncStore.get();
         report(
-            error === null ? "The library is up to date." : `Couldn’t refresh the library: ${error}`,
+            error === null ? "The library is up to date." : `Couldn’t refresh the library: ${describeFailure(error)}.`,
             error !== null,
         );
-    };
-    const ask = (open: boolean) => {
-        flushSync(() => setAsking(open));
-        document.getElementById(open ? "clear-keep" : "clear-ask")?.focus();
     };
     const server = serverState(state);
     const ago = (seconds: number | null) => (seconds === null ? "never" : formatAge(seconds, now()));
@@ -79,7 +74,7 @@ export function Device({ report }: { report: Report }) {
                     <dt>Server</dt>
                     <dd data-status={server}>{SERVER_WORDS[server]}</dd>
                     <dt>Last error</dt>
-                    <dd>{state.error ?? "—"}</dd>
+                    <dd>{state.error ? describeFailure(state.error) : "—"}</dd>
                 </dl>
                 <menu>
                     <li>

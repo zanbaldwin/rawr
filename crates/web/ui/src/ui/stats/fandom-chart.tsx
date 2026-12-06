@@ -164,7 +164,7 @@ export function FandomChart({ chart, matching, library, selection, change }: Pro
             <figcaption>
                 <h4 id="by-fandom-title">Fandoms</h4>
                 <small>top 20 · a crossover counts in each</small>
-                <output>
+                <output aria-live="off">
                     <data value={withWorks}>{formatNumber(withWorks)}</data> with works{fitted ? " · fill fitted" : ""}
                 </output>
             </figcaption>

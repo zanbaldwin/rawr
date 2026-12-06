@@ -52,6 +52,7 @@ function harness(queue: (FakeResponseInit | Error)[] = []): Harness {
         },
         cache: createMemoryCache(),
         now: () => clock.now,
+        timeout: () => new AbortController().signal,
     };
     return { deps, calls, respond: (r) => pending.push(r), clock };
 }
@@ -93,7 +94,7 @@ describe("sync engine", () => {
         const state = sync.syncStore.get();
         expect(state.status).toBe("ready");
         expect(state.online).toBe(false);
-        expect(state.error).toContain("network down");
+        expect(state.error).toEqual({ kind: "offline" });
         expect(sync.libraryStore.get()?.count).toBe(4);
     });
 

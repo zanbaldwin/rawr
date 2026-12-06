@@ -5,7 +5,7 @@
 import type { Day } from "../days";
 
 /** A work in progress with no update for longer than this is stale. */
-const STALE_DAYS = 730;
+export const STALE_DAYS = 730;
 
 /** The day before which a work in progress with no update is stale. */
 export function staleBefore(today: Day): Day {

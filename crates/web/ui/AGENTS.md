@@ -40,6 +40,9 @@ cargo run -- --dry-run serve --bind 127.0.0.1:8080
 - **React 19** with the **React Compiler**, **Vite 8**, **TypeScript** in strict mode, **Vitest**, **Biome**.
 - The compiler memoises components. Do not add `useMemo` or `useCallback` for speed. Keep components pure and
   state immutable. One exception: a value that `useDeferredValue` makes stale on purpose can need `useMemo`.
+- The compiler runs with `panicThreshold: "all_errors"` (`vite.config.ts`), so `npm run build` fails when it cannot
+  compile a component. Do not lower the threshold: change the code that it cannot compile. For example, it does not
+  accept a default value in a destructured prop (`{ short = false }`).
 - **Plain CSS** with the `@rawr/theme` package (`../theme`). A later task can convert the style sheet to Tailwind.
 - **Types from Rust:** the wire types are in `../types` (`@rawr/types`), made by ts-rs from
   `crates/web/src/dto.rs`. Import each type from its own file. Never edit them by hand: run `make types`.
@@ -64,6 +67,8 @@ A layer can import only from the layers below it.
 - **The core has no browser APIs.** It does not call `fetch`, `indexedDB`, `sessionStorage`, `setTimeout`,
   `document` or `window`, and it does not read the clock with `Date.now()`. It gets these through parameters, so
   that tests can control them. Biome blocks the globals in `src/lib/**`, except in `src/lib/platform/**` and tests.
+  Biome does not block `Date`, because the core uses it to convert days. Code review catches `Date.now()` and
+  `new Date()` with no argument.
 - **The UI has no I/O.** Components do not call `fetch` or storage APIs. They call the commands of the core objects
   that `main.tsx` creates. Biome blocks `fetch`, `indexedDB`, `localStorage` and `sessionStorage` in `src/ui/**`.
 - **Expected outcomes are values.** A failed export or an offline server is a tagged union, not an exception. Every
@@ -100,40 +105,52 @@ A layer can import only from the layers below it.
 - **The session holds the queue.** The consideration queue, the hidden works and the chosen work are in
   `sessionStorage` through the `ValueStore` interface. They stay after a reload and end when the tab closes.
   "Reset" clears them.
-- **Page state on `<body>`.** `useBodyState` sets `data-*` attributes on `<body>` (the view, the folded panes, the
-  open entry). The style sheet reads them.
+- **Page state on `<body>`.** `useBodyState` sets `data-*` attributes on `<body>` (the view and the folded panes).
+  The style sheet reads them.
 
 ### 4.4 Modules
 
-| Path                               | Contents                                                                             |
-| ---------------------------------- | ------------------------------------------------------------------------------------ |
-| `lib/api/client.ts`                | The typed client for the server's endpoints. Each outcome is an `ApiResult`.         |
-| `lib/fetch.ts`                     | The `Fetch` type that sync, the read log and the client take.                        |
-| `lib/catalogue/catalogue-store.ts` | The catalogue as a store, rebuilt when the library, the read log or the day changes. |
-| `lib/catalogue/work.ts`            | One work as the page shows it, and the slips a card has room for.                    |
-| `lib/catalogue/applied.ts`         | The filters in force, as the slips over the results.                                 |
-| `lib/catalogue/facet-values.ts`    | Which values a facet's group shows, and in what order.                               |
-| `lib/queue/session.ts`             | The queue, the hidden works and the chosen work, kept for the tab's lifetime.        |
-| `lib/queue/compare.ts`             | Which facts are the same for all candidates, and what sets one apart.                |
-| `ui/breakpoints.ts`                | The widths where the layout changes. The style sheet repeats them.                   |
-| `ui/catalogue/`                    | The filters, the quick views, the cards, the landing view and the pager.             |
-| `ui/entry/`                        | The entry drawer.                                                                    |
-| `ui/entry/get-work.tsx`            | Download EPUB and Export to target, for the entry and the queue.                     |
-| `ui/queue/`                        | The queue view: the line-up, the choice and the comparison.                          |
-| `ui/use-fold.ts`                   | A side sheet that folds into a rail: the filters and the line-up.                    |
-| `lib/health/health.ts`             | The archive's health for the Stats page, from the catalogue alone.                   |
-| `lib/stats/charts.ts`              | The bins of the library charts, and the bins of each work, built once per catalogue. |
-| `lib/stats/selection.ts`           | The choices in the library charts, their commands, and the matching catalogue state. |
-| `lib/stats/recount.ts`             | The library's count of each bin, and one pass over the works for each choice.        |
-| `lib/stats/chart-library-store.ts` | The columns and the library's counts as a store, built when first asked for.         |
-| `lib/stats/scale.ts`               | When a chart fits its scale to the works that match.                                 |
-| `lib/stats/treemap.ts`             | The squarified treemap layout of the fandom chart.                                   |
-| `lib/scan.ts`                      | The library scan: starts one, follows it while it runs, asks for a sync.             |
-| `lib/upload.ts`                    | Uploads, two at a time, and a sync when one changed the library.                     |
-| `lib/platform/upload.ts`           | The upload adapter: one XHR per file, for its progress events.                       |
-| `lib/platform/device-storage.ts`   | The browser storage used on this device, and Clear cache and refetch.                |
-| `ui/stats/`                        | The Stats view: totals, library charts, Health, the scan, this device, uploads.      |
-| `ui/status-line.tsx`               | A view's one live region, for what its last command came to.                         |
+| Path                               | Contents                                                                                |
+| ---------------------------------- | --------------------------------------------------------------------------------------- |
+| `lib/api/client.ts`                | The typed client for the server's endpoints. Each outcome is an `ApiResult`.            |
+| `lib/fetch.ts`                     | The `Fetch` type that sync, the read log and the client take.                           |
+| `lib/sync/reads.ts`                | The read log as a store, revalidated with its ETag, and the reads of one work.          |
+| `lib/days.ts`                      | Calendar days as the index sends them: days since the Unix epoch, in UTC.               |
+| `lib/catalogue/catalogue-store.ts` | The catalogue as a store, rebuilt when the library, the read log or the day changes.    |
+| `lib/catalogue/query.ts`           | The catalogue state, and one pass over every work: the matches in order and the counts. |
+| `lib/catalogue/search.ts`          | Text search: each word must start a word in a field, and the field sets its weight.     |
+| `lib/catalogue/facets.ts`          | Each facet: its values, and the values that each work holds.                            |
+| `lib/catalogue/presets.ts`         | The quick views: the facet values that each includes, and the sort that it sets.        |
+| `lib/catalogue/cadence.ts`         | "Likely updated": the estimate from a work's own dates, and when a work is stale.       |
+| `lib/catalogue/work-states.ts`     | Each work's status and read state, from the read log and today.                         |
+| `lib/catalogue/work.ts`            | One work as the page shows it, and the slips a card has room for.                       |
+| `lib/catalogue/applied.ts`         | The filters in force, as the buttons over the results.                                  |
+| `lib/catalogue/facet-values.ts`    | Which values a facet's group shows, and in what order.                                  |
+| `lib/queue/session.ts`             | The queue, the hidden works and the chosen work, kept for the tab's lifetime.           |
+| `lib/queue/compare.ts`             | Which facts are the same for all candidates, and what sets one apart.                   |
+| `ui/breakpoints.ts`                | The widths where the layout changes. The style sheet repeats them.                      |
+| `ui/catalogue/`                    | The filters, the quick views, the cards, the landing view and the pager.                |
+| `ui/entry/`                        | The entry drawer.                                                                       |
+| `ui/entry/get-work.tsx`            | Download EPUB and Export to target, for the entry and the queue.                        |
+| `ui/queue/`                        | The queue view: the line-up, the choice and the comparison.                             |
+| `ui/use-fold.ts`                   | A side sheet that folds into a rail: the filters and the line-up.                       |
+| `lib/health/health.ts`             | The archive's health for the Stats page, from the catalogue alone.                      |
+| `lib/stats/charts.ts`              | The bins of the library charts, and the bins of each work, built once per catalogue.    |
+| `lib/stats/selection.ts`           | The choices in the library charts, their commands, and the matching catalogue state.    |
+| `lib/stats/recount.ts`             | The library's count of each bin, and one pass over the works for each choice.           |
+| `lib/stats/chart-library-store.ts` | The columns and the library's counts as a store, built when first asked for.            |
+| `lib/stats/scale.ts`               | When a chart fits its scale to the works that match.                                    |
+| `lib/stats/treemap.ts`             | The squarified treemap layout of the fandom chart.                                      |
+| `lib/scan.ts`                      | The library scan: starts one, follows it while it runs, asks for a sync.                |
+| `lib/upload.ts`                    | Uploads, two at a time, and a sync when one changed the library.                        |
+| `lib/platform/upload.ts`           | The upload adapter: one XHR per file, for its progress events.                          |
+| `lib/platform/device-storage.ts`   | The browser storage used on this device, and Clear cache and refetch.                   |
+| `ui/stats/`                        | The Stats view: totals, library charts, Health, the scan, this device, uploads.         |
+| `ui/status-line.tsx`               | A view's one live region, for what its last command came to.                            |
+| `ui/said.tsx`                      | The app-level live region: what just happened to a work, with a way back.               |
+| `ui/time.tsx`                      | `Time` and `Moment`: a day or a moment as `<time>` with its ISO `dateTime`.             |
+| `ui/summary.tsx`                   | A work's summary, with the search words marked, or a note that it has none.             |
+| `ui/use-confirm.ts`                | The inline ask-then-confirm before a command that cannot be undone.                     |
 
 The read log's writes (`reads.record`, `reads.undo`) and the upload adapter also return an `ApiResult`; nothing in
 the client throws.
@@ -190,8 +207,16 @@ The markup follows the semantic rules of the mockups:
 - **Element meanings:** `<cite>` a work title, `<data value>` IDs and counts, `<time dateTime>` dates, `<mark>` a
   rubber stamp, `<menu><li><button>` a group of buttons, `<dl>` facts, `<dialog>` overlays, `<search>` the search
   region, `<output>` computed values, `<small>` side notes, `<article>` one work, `<details>` a collapsible group.
+- **`<output>` is a live region** (role `status`) by default. Use it only for a message that a screen reader must
+  announce. For a computed value that changes while you drag or type, add `aria-live="off"`, or use `<data>`.
+- **One word, one meaning.** A _slip_ is a tag on a card. A _filter_ is a choice in force, as a removable button over
+  the results or over the Stats charts. The _tooltip_ (`#tip`) is the label of a chart mark.
 - **The style sheet** (`src/assets/app.css`) imports `@rawr/theme`, then has one block per component, in page
-  order, each with its own `@media` rules. Use the theme's tokens, never fixed colours, so both themes work.
+  order, each with its own `@media` rules. Use the theme's tokens, never fixed colours, so both themes work. Write a
+  fixed colour only in the definition of a token, once for each theme.
+- **Breakpoints:** 760px (`NARROW`) and 1099px (`MEDIUM`) are behaviour breakpoints. The style sheet copies them from
+  `ui/breakpoints.ts`, and scripts read them, so change both places together. The style sheet's other widths (1299px,
+  1199px, 520px) are layout only: each reflows one component, and no script depends on them.
 - **Icons** are symbols in `@rawr/theme/icons.svg`. `Icon` (`ui/icon.tsx`) shows one with `<use>`.
 - **The theme** follows the system's light or dark setting through `data-theme` on `<html>`.
 - **Words and numbers:** format them with the helpers in `lib/wording.ts`. Show each date with `Time`

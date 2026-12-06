@@ -2,7 +2,6 @@ import type { KeyboardEvent } from "react";
 import type { Catalogue } from "../../lib/catalogue/catalogue";
 import type { Work } from "../../lib/catalogue/work";
 import { cardSlips, readWork } from "../../lib/catalogue/work";
-import type { Status } from "../../lib/catalogue/work-states";
 import { assertNever } from "../../lib/result";
 import {
     authorName,
@@ -12,11 +11,13 @@ import {
     formatNumber,
     formatYear,
     ratingWord,
+    STATUS_SHORT,
     shortFandoms,
 } from "../../lib/wording";
 import { useApp } from "../app-context";
 import { Highlight } from "../highlight";
 import { useSay } from "../said";
+import { Summary } from "../summary";
 import { Time } from "../time";
 import { Few } from "./few";
 import { QueueButtons } from "./queue-buttons";
@@ -40,7 +41,7 @@ interface Props {
 /** An index card: the typed line of what decides a read, then the title, who and which fandom, the tags, the
  * summary on ruled lines, and consider and hide at its foot. */
 export function Card({ catalogue, row, terms, href, current, place, hidden, showHidden }: Props) {
-    const { session, summaryHtml } = useApp();
+    const { session } = useApp();
     const say = useSay();
     const work = readWork(catalogue, row);
     const { slips, rest } = cardSlips(work, terms);
@@ -102,16 +103,7 @@ export function Card({ catalogue, row, terms, href, current, place, hidden, show
                     </span>
                 </p>
                 <Slips slips={slips} rest={rest} terms={terms} />
-                {work.summary ? (
-                    // biome-ignore lint/security/noDangerouslySetInnerHtml: the server stores summaries as sanitised XHTML (rawr-xhtml); showing them as HTML is the point.
-                    <blockquote dangerouslySetInnerHTML={{ __html: summaryHtml(work.summary, terms) }} />
-                ) : (
-                    <blockquote>
-                        <p>
-                            <small>No summary.</small>
-                        </p>
-                    </blockquote>
-                )}
+                <Summary summary={work.summary} terms={terms} />
                 {cadence?.likely && (
                     <p data-status="updated">
                         <strong>Likely updated since archived</strong> · {describeCadence(cadence, catalogue.today)}
@@ -132,18 +124,12 @@ export function Card({ catalogue, row, terms, href, current, place, hidden, show
     );
 }
 
-export const STATUS_WORDS: Readonly<Record<Status, string>> = {
-    complete: "Complete",
-    progress: "WIP",
-    stale: "Stale WIP",
-};
-
 /** The typed line, in the order of need: when it is too short, the last fact goes first. */
 function Facts({ work }: { work: Work }) {
     const { status } = work.state;
     return (
         <>
-            <strong data-status={status}>{STATUS_WORDS[status]}</strong>
+            <strong data-status={status}>{STATUS_SHORT[status]}</strong>
             <span>
                 <data value={work.words}>{formatNumber(work.words)}</data> {work.words === 1 ? "word" : "words"}
             </span>

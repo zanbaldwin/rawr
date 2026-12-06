@@ -5,6 +5,7 @@ import type { Work } from "../../lib/catalogue/work";
 import { readsOfWork } from "../../lib/sync/reads";
 import { useApp } from "../app-context";
 import type { Update } from "../catalogue/use-catalogue-state";
+import { Summary } from "../summary";
 import { useStore } from "../use-store";
 import { EntryHeading } from "./entry-heading";
 import { EntrySeries } from "./entry-series";
@@ -25,7 +26,7 @@ interface Props {
 /** The entry in the order of a choice: what it is, the facts that decide, the summary, the tags; then the
  * archive's own record of it. */
 export function EntryBody({ catalogue, work, terms, article, onOpen, onChange }: Props) {
-    const { reads, summaryHtml } = useApp();
+    const { reads } = useApp();
     const { log } = useStore(reads.readsStore);
     const workReads = readsOfWork(log, work.id);
     return (
@@ -37,19 +38,7 @@ export function EntryBody({ catalogue, work, terms, article, onOpen, onChange }:
                 today={catalogue.today}
                 onSearch={(text) => onChange((current) => setText(current, text))}
             />
-            {work.summary ? (
-                <blockquote
-                    aria-label="Summary"
-                    // biome-ignore lint/security/noDangerouslySetInnerHtml: the server stores summaries as sanitised XHTML (rawr-xhtml); showing them as HTML is the point.
-                    dangerouslySetInnerHTML={{ __html: summaryHtml(work.summary, terms) }}
-                />
-            ) : (
-                <blockquote aria-label="Summary">
-                    <p>
-                        <small>This work has no summary.</small>
-                    </p>
-                </blockquote>
-            )}
+            <Summary summary={work.summary} terms={terms} label="Summary" />
             <EntryTags
                 work={work}
                 terms={terms}

@@ -7,7 +7,7 @@ import { dayToIso, parseDay } from "../../lib/days";
 import { assertNever } from "../../lib/result";
 
 /** A change to the range, applied to the latest range when it runs. */
-export type RangeChange = (range: Range | null) => Range | null;
+type RangeChange = (range: Range | null) => Range | null;
 
 interface Props {
     /** The facet's name, for the date fields' labels. */
@@ -73,7 +73,7 @@ function parseDraft(draft: Draft): Range | null {
 function WordRange({ range, onChange }: { range: Range | null; onChange: (change: RangeChange) => void }) {
     const [draft, setDraft] = useState(() => draftOf(range));
     const typed = parseDraft(draft);
-    // A range changed from elsewhere (a slip, back) shows in the fields, unless they already say it.
+    // A range changed from elsewhere (a removed filter, back) shows in the fields, unless they already say it.
     const [shown, setShown] = useState(range);
     if (!sameRange(range, shown)) {
         setShown(range);

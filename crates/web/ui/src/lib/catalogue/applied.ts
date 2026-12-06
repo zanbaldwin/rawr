@@ -1,4 +1,4 @@
-// The filters in force, as the removable slips over the results.
+// The filters in force, as the removable buttons over the results.
 
 import { assertNever } from "../result";
 import type { FacetKey, RangeFacetKey } from "./facets";
@@ -17,11 +17,11 @@ export type Applied =
     | { kind: "range"; facet: RangeFacetKey; range: Range }
     | { kind: "all" };
 
-/** From this many values with the same choice, a facet's values fold into one slip. */
+/** From this many values with the same choice, a facet's values fold into one filter. */
 const FOLD = 6;
 
 /** In the order the page shows them: the search words, each quick view that is on (its own values stay under its
- * slip), then each facet's values and range. "All works" stands alone, when nothing else is applied. */
+ * filter), then each facet's values and range. "All works" stands alone, when nothing else is applied. */
 export function appliedFilters(state: CatalogueState): Applied[] {
     const applied: Applied[] = [];
     if (searchTerms(state.text).length > 0) applied.push({ kind: "words", text: state.text.trim() });

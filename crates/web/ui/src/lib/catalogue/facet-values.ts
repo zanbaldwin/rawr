@@ -7,7 +7,7 @@ import { normalise } from "./search";
 /** At most this many values while a long group is expanded; its filter box narrows the rest. */
 const EXPANDED = 60;
 
-export interface ValueList {
+interface ValueList {
     /** Indices into the facet's values, in the order to show them. */
     shown: number[];
     /** How many values with works `shown` leaves out. */

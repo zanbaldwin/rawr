@@ -34,7 +34,11 @@ export default defineConfig({
     // anywhere (rollup resolves relative inputs against the CWD, not root).
     root: import.meta.dirname,
     base: "/",
-    plugins: [react(), babel({ presets: [reactCompilerPreset()] }), emitServiceWorker()],
+    plugins: [
+        react(),
+        babel({ presets: [reactCompilerPreset({ panicThreshold: "all_errors" })] }),
+        emitServiceWorker(),
+    ],
     resolve: {
         alias: { "@rawr/theme": join(import.meta.dirname, "../theme") },
     },

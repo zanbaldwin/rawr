@@ -58,7 +58,7 @@ describe("catalogue store", () => {
         libraryStore.set(decode(indexWith([{}])));
         runDeferred();
         const first = catalogueStore.get();
-        readsStore.patch({ error: "offline" });
+        readsStore.patch({ error: { kind: "offline" } });
         runDeferred();
         expect(catalogueStore.get()).toBe(first);
     });

@@ -65,7 +65,7 @@ export function Growth({ months, added, onJump }: GrowthProps) {
             <figcaption>
                 <h4 id="growth-title">Archive growth</h4>
                 <small>works added to rawr</small>
-                <output>
+                <output aria-live="off">
                     +<data value={added}>{formatNumber(added)}</data> in 30 days
                 </output>
             </figcaption>
@@ -127,7 +127,7 @@ export function StaleYears({ stale, onJump }: { stale: Health["stale"]; onJump: 
             <figcaption>
                 <h4 id="stale-title">Stale works in progress</h4>
                 <small>by year of last update</small>
-                <output>
+                <output aria-live="off">
                     <data value={all.count}>{formatNumber(all.count)}</data>
                 </output>
             </figcaption>

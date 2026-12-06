@@ -1,5 +1,5 @@
 import type { SyncState } from "../lib/sync/sync";
-import { formatBytes, plural } from "../lib/wording";
+import { describeFailure, formatBytes, plural } from "../lib/wording";
 import { useApp } from "./app-context";
 
 /** The library cannot show yet: downloading it for the first time, preparing it, or no copy and no server. */
@@ -18,7 +18,7 @@ export function BootState({ state, preparing }: { state: SyncState; preparing: n
             <section id="boot" aria-labelledby="boot-title">
                 <h2 id="boot-title">Nothing here yet</h2>
                 <p>Nothing is saved on this device, and the library server isn’t answering. Is it awake?</p>
-                {state.error && <small>{state.error}</small>}
+                {state.error?.kind === "error" && <small>{describeFailure(state.error)}</small>}
                 <p>
                     <button className="primary" type="button" onClick={() => void sync.refresh()}>
                         Try again

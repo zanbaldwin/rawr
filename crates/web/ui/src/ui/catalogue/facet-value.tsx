@@ -2,6 +2,7 @@ import type { FacetKey, FacetValue as Value } from "../../lib/catalogue/facets";
 import type { Choice } from "../../lib/catalogue/query";
 import { formatNumber, plural } from "../../lib/wording";
 import { Icon } from "../icon";
+import { inkOf } from "../ink";
 import { shareStyle } from "../share";
 
 interface Props {
@@ -13,13 +14,6 @@ interface Props {
     choice: Choice | null;
     /** `leaveOut`: the small button, X or Shift, instead of a plain press. */
     onPress: (leaveOut: boolean) => void;
-}
-
-/** Rating, status and read state carry the ink that they have on a card. */
-export function inkOf(facet: FacetKey, key: string): { "data-rating"?: string; "data-status"?: string } {
-    if (facet === "rating") return { "data-rating": key };
-    if (facet === "status" || facet === "read") return { "data-status": key };
-    return {};
 }
 
 /** A value: the tick box, the name and the count, over a share bar. */

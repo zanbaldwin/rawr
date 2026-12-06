@@ -7,14 +7,14 @@ import type { Api, ApiFailure, ApiResult } from "./api/client";
 import type { Readable } from "./store";
 import { createStore } from "./store";
 
-export interface ScanState {
+interface ScanState {
     /** The server's last answer; `null` until it first answers. */
     status: ScanStatusDto | null;
     /** Why the last request failed; `null` once the server answers. */
     failure: ApiFailure | null;
 }
 
-export interface ScanDeps {
+interface ScanDeps {
     api: Pick<Api, "scan" | "startScan">;
     /** Waits between two polls. */
     sleep: (ms: number) => Promise<void>;

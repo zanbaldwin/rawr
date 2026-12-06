@@ -7,7 +7,7 @@
 
 import type { ReadEventDto } from "@rawr/types/ReadEventDto";
 import type { ReadLogDto } from "@rawr/types/ReadLogDto";
-import type { ApiResult } from "../api/client";
+import type { ApiFailure, ApiResult } from "../api/client";
 import { serverMessage } from "../api/client";
 import type { Day } from "../days";
 import { isoToDays } from "../days";
@@ -32,7 +32,7 @@ export interface ReadsState {
     log: ReadLogDto | null;
     byWork: Map<number, ReadSummary>;
     etag: string | null;
-    error: string | null;
+    error: ApiFailure | null;
 }
 
 const INITIAL: ReadsState = { log: null, byWork: new Map(), etag: null, error: null };
@@ -103,19 +103,28 @@ export function createReads(deps: ReadsDeps): Reads {
         const { log, etag } = readsStore.get();
         const headers: Record<string, string> = {};
         if (log && etag) headers["If-None-Match"] = etag;
+        let response: Response;
         try {
-            const response = await deps.fetchImpl("/api/v1/reads", { headers, cache: "no-store" });
-            if (response.status === 304) {
-                readsStore.patch({ error: null });
-                return;
-            }
-            if (!response.ok) throw new Error(`server answered ${response.status}`);
+            response = await deps.fetchImpl("/api/v1/reads", { headers, cache: "no-store" });
+        } catch {
+            readsStore.patch({ error: { kind: "offline" } });
+            return;
+        }
+        if (response.status === 304) {
+            readsStore.patch({ error: null });
+            return;
+        }
+        if (!response.ok) {
+            readsStore.patch({ error: { kind: "error", message: `server answered ${response.status}` } });
+            return;
+        }
+        try {
             const next = (await response.json()) as ReadLogDto;
             const nextEtag = response.headers.get("etag") ?? "";
             accept(next, nextEtag);
             await deps.cache.writeReads({ schema: READS_SCHEMA, etag: nextEtag, log: next }).catch(() => undefined);
-        } catch (error) {
-            readsStore.patch({ error: String(error) });
+        } catch {
+            readsStore.patch({ error: { kind: "error", message: "the read log can’t be read" } });
         }
     }
 

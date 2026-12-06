@@ -25,7 +25,7 @@ export type CompareRow = (typeof COMPARE_ROWS)[number];
 /** What sets one candidate apart. Each belongs to one row, and a row has at most one per candidate. */
 export type Mark = "longest" | "shortest" | "only-wip" | "only-complete" | "most-recent" | "only-unread";
 
-export interface CandidateComparison {
+interface CandidateComparison {
     /** By candidate, in the order given. */
     marks: readonly Partial<Record<CompareRow, Mark>>[];
     /** The rows whose fact is the same for every candidate. None with fewer than two. */

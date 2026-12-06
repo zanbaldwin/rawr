@@ -5,8 +5,10 @@
 
 import type { Day } from "../days";
 import type { Csr, Library } from "../library/library";
-import { ratingWord, shortFandom } from "../wording";
+import { ratingWord, STATUS_LONG, shortFandom } from "../wording";
+import { STALE_DAYS } from "./cadence";
 import type { WorkStates } from "./work-states";
+import { STATUSES } from "./work-states";
 
 /** In display order. */
 export const FACET_KEYS = [
@@ -211,7 +213,7 @@ export function buildLibraryFacets(library: Library, addedDays: Int32Array): Lib
 const RECENT_DAYS = 30;
 
 /** Days before today at which each "last update" bucket starts. */
-const UPDATED_SINCE = [RECENT_DAYS, 365, 730, 1826] as const;
+const UPDATED_SINCE = [RECENT_DAYS, 365, STALE_DAYS, 1826] as const;
 
 export function buildStateFacets(
     library: Library,
@@ -225,15 +227,11 @@ export function buildStateFacets(
         status: facet(
             "status",
             "Status",
-            [
-                { key: "complete", label: "Complete" },
-                { key: "progress", label: "In progress" },
-                {
-                    key: "stale",
-                    label: "Stale work in progress",
-                    title: "Not complete, and no update on AO3 for two years or more",
-                },
-            ],
+            STATUSES.map((key) => ({
+                key,
+                label: STATUS_LONG[key],
+                title: key === "stale" ? "Not complete, and no update on AO3 for two years or more" : undefined,
+            })),
             single(count, (row) => states.status[row]!),
         ),
         read: facet(

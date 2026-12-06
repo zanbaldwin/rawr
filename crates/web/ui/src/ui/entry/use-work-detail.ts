@@ -5,7 +5,7 @@ import { serverState } from "../../lib/sync/sync";
 import { useApp } from "../app-context";
 import { useStore } from "../use-store";
 
-export type WorkDetailState = { kind: "loading" } | ApiResult<WorkDetail>;
+type WorkDetailState = { kind: "loading" } | ApiResult<WorkDetail>;
 
 /** The server's record of one work's versions. Asked again when the server comes back. */
 export function useWorkDetail(id: number): WorkDetailState {

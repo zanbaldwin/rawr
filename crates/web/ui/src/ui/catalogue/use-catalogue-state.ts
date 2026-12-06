@@ -12,7 +12,7 @@ export type Change = (state: CatalogueState) => CatalogueState;
 /** Writes a changed state to the address. The open entry stays unless `work` says otherwise. */
 export type Update = (change: Change, options?: { work?: number | null; replace?: boolean }) => void;
 
-export interface CatalogueAddress {
+interface CatalogueAddress {
     state: CatalogueState;
     /** The work ID of the open entry. */
     work: number | null;

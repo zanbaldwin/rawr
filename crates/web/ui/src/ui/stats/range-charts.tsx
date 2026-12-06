@@ -63,7 +63,7 @@ function BinsChart(props: Props) {
             <figcaption>
                 <h4 id={`${id}-title`}>{title}</h4>
                 {note}
-                <output>
+                <output aria-live="off">
                     <data value={shown}>{formatNumber(shown)}</data> shown{fitted ? " · scale fitted" : ""}
                 </output>
             </figcaption>

@@ -8,7 +8,7 @@ const longMonth = (iso: string) =>
     new Intl.DateTimeFormat(undefined, { year: "numeric", month: "long", timeZone: "UTC" }).format(new Date(iso));
 
 describe("wording", () => {
-    it("says a word range the way a slip does", () => {
+    it("says a word range the way an applied filter does", () => {
         expect(formatRange("words", { from: 2_000, to: 20_000 })).toBe(
             `${number(2_000)} to under ${number(20_000)} words`,
         );

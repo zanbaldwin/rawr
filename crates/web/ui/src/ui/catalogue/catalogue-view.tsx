@@ -52,9 +52,7 @@ export function CatalogueView({ catalogue }: { catalogue: Catalogue }) {
     const [fold, setFold] = useFold("facets");
     const medium = useMediaQuery(MEDIUM);
 
-    useBodyState("landing", String(landing));
     useBodyState("facets", fold);
-    useBodyState("detail", entryRow === null ? "closed" : "open");
     useTitle(entryRow === null ? "Library: rawr" : `${catalogue.library.title[entryRow]}: rawr`);
 
     // A page turned by J or K puts the focus on the card at the edge it came from, once that page shows.

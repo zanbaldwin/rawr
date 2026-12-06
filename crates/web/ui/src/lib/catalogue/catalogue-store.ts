@@ -11,7 +11,7 @@ import type { Catalogue, PreparedLibrary } from "./catalogue";
 import { buildCatalogue, prepareLibrary } from "./catalogue";
 import type { TextOf } from "./search";
 
-export interface CatalogueInputs {
+interface CatalogueInputs {
     libraryStore: Readable<Library | null>;
     readsStore: Readable<ReadsState>;
     todayStore: Readable<Day>;

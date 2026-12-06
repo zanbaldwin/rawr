@@ -13,7 +13,7 @@ import { workState } from "./work-states";
 const TAG_KINDS = ["relationship", "character", "freeform"] as const;
 export type TagKind = (typeof TAG_KINDS)[number];
 
-export interface Tag {
+interface Tag {
     name: string;
     kind: TagKind;
 }

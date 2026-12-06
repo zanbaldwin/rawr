@@ -1,6 +1,6 @@
 import type { Work } from "../../lib/catalogue/work";
-import { formatBytes, formatLongDay, formatMoment } from "../../lib/wording";
-import { Time } from "../time";
+import { formatBytes, formatLongDay } from "../../lib/wording";
+import { Moment, Time } from "../time";
 
 /** The archive's own record of the work. */
 export function ArchiveRecord({ work }: { work: Work }) {
@@ -28,7 +28,7 @@ export function ArchiveRecord({ work }: { work: Work }) {
                 </dd>
                 <dt>Added</dt>
                 <dd>
-                    <time dateTime={new Date(work.added * 1000).toISOString()}>{formatMoment(work.added)}</time>
+                    <Moment seconds={work.added} />
                 </dd>
             </dl>
         </section>

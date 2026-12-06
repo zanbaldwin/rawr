@@ -7,8 +7,9 @@
 // `online`, `error` and age are attributes of ready, not separate states.
 
 import type { LibraryIndex } from "@rawr/types/LibraryIndex";
+import type { ApiFailure } from "../api/client";
 import type { Fetch } from "../fetch";
-import { decode, SCHEMA } from "../library/decode";
+import { DecodeError, decode, SCHEMA } from "../library/decode";
 import type { Library } from "../library/library";
 import type { Store } from "../store";
 import { createStore } from "../store";
@@ -25,7 +26,7 @@ export interface SyncState {
     /** Download progress: decompressed bytes so far / X-Index-Length. */
     received: number;
     total: number | null;
-    error: string | null;
+    error: ApiFailure | null;
 }
 
 /** `checking`: not asked yet on this visit, or asking now. `offline`: the last request did not reach the server. */
@@ -53,6 +54,8 @@ export interface SyncDeps {
     cache: CacheStore;
     /** Milliseconds, injectable for tests. */
     now: () => number;
+    /** A signal that aborts after `ms` milliseconds. */
+    timeout: (ms: number) => AbortSignal;
 }
 
 export interface Sync {
@@ -120,7 +123,7 @@ export function createSync(deps: SyncDeps): Sync {
         syncStore.patch({ refreshing: true, received: 0, total: null });
         const signal =
             hasData && "any" in AbortSignal
-                ? AbortSignal.any([controller.signal, AbortSignal.timeout(REVALIDATE_TIMEOUT_MS)])
+                ? AbortSignal.any([controller.signal, deps.timeout(REVALIDATE_TIMEOUT_MS)])
                 : controller.signal;
         try {
             const response = await deps.fetchImpl("/api/v1/index", {
@@ -138,7 +141,10 @@ export function createSync(deps: SyncDeps): Sync {
                 if (meta) void deps.cache.writeMeta(meta);
                 return;
             }
-            if (!response.ok) throw new Error(`server answered ${response.status}`);
+            if (!response.ok) {
+                fail({ kind: "error", message: `server answered ${response.status}` });
+                return;
+            }
             const text = await readBody(response, (received, total) => {
                 syncStore.patch({ received, total });
             });
@@ -157,16 +163,20 @@ export function createSync(deps: SyncDeps): Sync {
             });
             await deps.cache.write(library, { schema: SCHEMA, etag: newEtag, fetchedAt: nowS, checkedAt: nowS });
         } catch (error) {
-            const stillHasData = libraryStore.get() !== null;
-            syncStore.patch({
-                status: stillHasData ? "ready" : "failed",
-                refreshing: false,
-                online: false,
-                error: String(error),
-            });
+            // Anything else that rejects is the network: a failed fetch or body read, or the timeout.
+            fail(
+                error instanceof DecodeError || error instanceof SyntaxError
+                    ? { kind: "error", message: `the index can’t be read: ${error.message}` }
+                    : { kind: "offline" },
+            );
         } finally {
             controller = null;
         }
+    }
+
+    function fail(error: ApiFailure): void {
+        const stillHasData = libraryStore.get() !== null;
+        syncStore.patch({ status: stillHasData ? "ready" : "failed", refreshing: false, online: false, error });
     }
 
     function currentMeta(

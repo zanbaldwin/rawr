@@ -13,7 +13,7 @@ describe("appliedFilters", () => {
         expect(appliedFilters(state)[0]).toEqual({ kind: "words", text: "tea" });
     });
 
-    it("keeps a quick view's own values under its slip", () => {
+    it("keeps a quick view's own values under its filter", () => {
         const state = setChoice(togglePreset(DEFAULT_STATE, LONG), "length", "1k-10k", "include");
         expect(appliedFilters(state)).toEqual([
             { kind: "preset", preset: LONG },
@@ -21,7 +21,7 @@ describe("appliedFilters", () => {
         ]);
     });
 
-    it("folds six values with the same choice into one slip", () => {
+    it("folds six values with the same choice into one filter", () => {
         const names = ["a", "b", "c", "d", "e", "f"];
         const state = names.reduce((next, name) => setChoice(next, "freeform", name, "include"), DEFAULT_STATE);
         expect(appliedFilters(state)).toEqual([
@@ -37,7 +37,7 @@ describe("appliedFilters", () => {
 });
 
 describe("removeApplied", () => {
-    it("takes away exactly what one slip stands for", () => {
+    it("takes away exactly what one filter stands for", () => {
         const names = ["a", "b", "c", "d", "e", "f"];
         const start = setRange(togglePreset({ ...DEFAULT_STATE, text: "tea" }, LONG), "added", { to: 9 });
         let state = names.reduce((next, name) => setChoice(next, "freeform", name, "include"), start);

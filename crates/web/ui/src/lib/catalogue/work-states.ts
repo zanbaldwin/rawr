@@ -11,7 +11,13 @@ export type Status = (typeof STATUSES)[number];
 
 export const READ_STATES = ["unread", "read", "updated"] as const;
 /** `updated`: a newer version landed after the last read. */
-export type ReadState = (typeof READ_STATES)[number];
+type ReadState = (typeof READ_STATES)[number];
+
+const COMPLETE = STATUSES.indexOf("complete");
+const PROGRESS = STATUSES.indexOf("progress");
+const STALE = STATUSES.indexOf("stale");
+const READ = READ_STATES.indexOf("read");
+const UPDATED = READ_STATES.indexOf("updated");
 
 /** Per row; `status` and `read` hold indices into `STATUSES` and `READ_STATES`. */
 export interface WorkStates {
@@ -46,16 +52,16 @@ export function buildWorkStates(
     for (let row = 0; row < count; row++) {
         const complete = library.complete[row] === 1;
         const updated = library.updated[row]!;
-        status[row] = complete ? 0 : isStale(updated, today) ? 2 : 1;
+        status[row] = complete ? COMPLETE : isStale(updated, today) ? STALE : PROGRESS;
 
         const summary = reads.get(library.id[row]!);
         if (summary) {
             lastRead[row] = summary.last;
-            read[row] = addedDays[row]! > summary.last ? 2 : 1;
+            read[row] = addedDays[row]! > summary.last ? UPDATED : READ;
         }
 
         // Only a work in progress can have an estimate: skip collecting the others' points.
-        if (status[row] !== 1) continue;
+        if (status[row] !== PROGRESS) continue;
         const points: CadencePoint[] = [];
         for (let cursor = history.offsets[row]!; cursor < history.offsets[row + 1]!; cursor++) {
             points.push({ day: history.updated[cursor]!, chapters: history.chapters[cursor]! });

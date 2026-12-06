@@ -10,7 +10,7 @@ import { createStore } from "./store";
 /** Sends one file to the library; `onProgress` gets the part sent, from 0 to 1. */
 export type UploadFile = (file: File, onProgress: (fraction: number) => void) => Promise<ApiResult<UploadResponse>>;
 
-export type UploadState =
+type UploadState =
     | { kind: "queued" }
     | { kind: "uploading"; fraction: number }
     | { kind: "done"; outcome: UploadOutcome }
@@ -21,7 +21,7 @@ export interface Upload {
     state: UploadState;
 }
 
-export interface UploadDeps {
+interface UploadDeps {
     uploadFile: UploadFile;
     /** An upload changed the library: the index needs a sync. */
     onChanged: () => void;

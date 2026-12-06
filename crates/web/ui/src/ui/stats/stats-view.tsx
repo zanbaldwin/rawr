@@ -14,7 +14,7 @@ import { useTitle } from "../use-title";
 import { Device } from "./device";
 import { HealthSection } from "./health";
 import { LibrarySection } from "./library";
-import { Slip } from "./slip";
+import { Tooltip } from "./tooltip";
 import { TotalsRow } from "./totals";
 import { UploadDialog } from "./upload-dialog";
 
@@ -65,7 +65,7 @@ export function StatsView({ catalogue }: { catalogue: Catalogue }) {
             <LibrarySection catalogue={catalogue} report={report} />
             <HealthSection catalogue={catalogue} health={health} />
             <Device report={report} />
-            <Slip root={sheet} />
+            <Tooltip root={sheet} />
             <UploadDialog open={uploadOpen(address)} onClose={closeUpload} />
         </section>
     );

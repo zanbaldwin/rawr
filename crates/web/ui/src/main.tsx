@@ -35,7 +35,7 @@ followColourScheme();
 const fetchImpl: Fetch = (url, init) => fetch(url, init);
 const now = () => Date.now();
 const cache = createCache();
-const sync = createSync({ fetchImpl, cache, now });
+const sync = createSync({ fetchImpl, cache, now, timeout: (ms) => AbortSignal.timeout(ms) });
 const reads = createReads({ fetchImpl, cache });
 const todayStore = createTodayStore();
 const session = createSession(createSessionValueStore());

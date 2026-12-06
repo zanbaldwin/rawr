@@ -1,9 +1,8 @@
 import type { ScanStatusDto } from "@rawr/types/ScanStatusDto";
 import { useEffect } from "react";
 import { serverState } from "../../lib/sync/sync";
-import { describeFailure, formatClock, formatDuration, formatNumber, plural } from "../../lib/wording";
+import { describeFailure, formatClock, formatDuration, formatNumber, NEEDS_SERVER, plural } from "../../lib/wording";
 import { useApp } from "../app-context";
-import { NEEDS_SERVER } from "../entry/get-work";
 import { Icon } from "../icon";
 import { useSay } from "../said";
 import { Moment } from "../time";

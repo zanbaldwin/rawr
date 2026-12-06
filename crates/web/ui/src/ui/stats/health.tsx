@@ -55,7 +55,7 @@ function Notices({ catalogue, notices, onJump }: { catalogue: Catalogue; notices
         <section id="notices" aria-labelledby="notices-title">
             <h4 id="notices-title">
                 Possible deletion notices{" "}
-                <output>
+                <output aria-live="off">
                     <data value={all.count}>{formatNumber(all.count)}</data>
                 </output>
             </h4>

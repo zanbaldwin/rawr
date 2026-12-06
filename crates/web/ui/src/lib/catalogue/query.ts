@@ -329,7 +329,7 @@ export function countMatches(catalogue: Catalogue, state: CatalogueState, hidden
     return found;
 }
 
-export interface WaysOut {
+interface WaysOut {
     /** Works that would match without the search words; `null` with no search. */
     search: number | null;
     /** For each facet with a choice or a range: works that would match without it. */

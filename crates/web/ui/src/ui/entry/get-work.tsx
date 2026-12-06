@@ -2,12 +2,10 @@ import { useState } from "react";
 import { epubUrl } from "../../lib/api/client";
 import type { Work } from "../../lib/catalogue/work";
 import { serverState } from "../../lib/sync/sync";
-import { describeExport } from "../../lib/wording";
+import { describeExport, NEEDS_SERVER } from "../../lib/wording";
 import { useApp } from "../app-context";
 import { Icon } from "../icon";
 import { useStore } from "../use-store";
-
-export const NEEDS_SERVER = "Needs the library server";
 
 /** What a request to the server came to, as the page says it. */
 export interface Outcome {
@@ -40,7 +38,7 @@ interface Props {
 }
 
 /** The two ways to get a work, as the items of a menu: download its EPUB, or export it to the target. */
-export function GetWork({ work, busy, onExport, short = false }: Props) {
+export function GetWork({ work, busy, onExport, short }: Props) {
     const { sync } = useApp();
     const reachable = serverState(useStore(sync.syncStore)) === "reachable";
     return (

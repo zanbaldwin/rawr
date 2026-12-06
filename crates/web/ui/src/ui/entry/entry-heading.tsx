@@ -1,7 +1,6 @@
 import { Fragment } from "react";
 import type { Work } from "../../lib/catalogue/work";
 import { splitWarnings } from "../../lib/catalogue/work";
-import type { Status } from "../../lib/catalogue/work-states";
 import type { Day } from "../../lib/days";
 import { assertNever } from "../../lib/result";
 import type { WorkRead } from "../../lib/sync/reads";
@@ -14,6 +13,7 @@ import {
     formatNumber,
     formatReadingTime,
     ratingWord,
+    STATUS_STAMP,
     shortFandoms,
 } from "../../lib/wording";
 import { Few } from "../catalogue/few";
@@ -29,12 +29,6 @@ interface Props {
     /** An author's name searches the catalogue for their works. */
     onSearch: (text: string) => void;
 }
-
-const STATUS_STAMPS: Readonly<Record<Status, string>> = {
-    complete: "Complete",
-    progress: "In progress",
-    stale: "Stale WIP",
-};
 
 /** What the work is, its stamps, the facts that decide, and the estimate of a newer chapter. */
 export function EntryHeading({ work, terms, reads, today, onSearch }: Props) {
@@ -75,7 +69,7 @@ export function EntryHeading({ work, terms, reads, today, onSearch }: Props) {
                         {ratingWord(work.rating)}
                     </mark>
                 )}
-                <mark data-status={status}>{STATUS_STAMPS[status]}</mark>
+                <mark data-status={status}>{STATUS_STAMP[status]}</mark>
                 <EntryReadStamp read={read} />
                 <Warnings work={work} />
             </p>

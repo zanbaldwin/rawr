@@ -33,7 +33,7 @@ function parseSession(value: unknown): Session {
 }
 
 /** What hiding a work took away, so that `restore` can put it back. */
-export interface HiddenWork {
+interface HiddenWork {
     id: number;
     /** Its place in the queue, from 0, or `null` if it was not a candidate. */
     place: number | null;

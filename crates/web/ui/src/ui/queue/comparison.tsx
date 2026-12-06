@@ -16,16 +16,17 @@ import {
     formatReadingTime,
     plural,
     ratingWord,
+    STATUS_SHORT,
     shortFandoms,
     WORDS_A_MINUTE,
     warningWord,
 } from "../../lib/wording";
 import { useApp } from "../app-context";
-import { STATUS_WORDS } from "../catalogue/card";
 import { Few } from "../catalogue/few";
 import { GetWork } from "../entry/get-work";
 import { Icon } from "../icon";
 import { shareStyle } from "../share";
+import { Summary } from "../summary";
 import { Time } from "../time";
 import { useStore } from "../use-store";
 import { Byline } from "./byline";
@@ -242,7 +243,7 @@ function Fact({ row, work, most, today, reads }: FactProps) {
             const { status, cadence } = work.state;
             return (
                 <>
-                    <mark data-status={status}>{STATUS_WORDS[status]}</mark>
+                    <mark data-status={status}>{STATUS_SHORT[status]}</mark>
                     <br />
                     <data value={work.chapters}>
                         {work.complete
@@ -292,7 +293,7 @@ function Fact({ row, work, most, today, reads }: FactProps) {
             return names.length > 0 ? <Slips names={names} room={TOP_TAGS} /> : <small>None</small>;
         }
         case "summary":
-            return <Summary work={work} />;
+            return <Summary summary={work.summary} terms={[]} />;
         case "versions":
             return (
                 <>
@@ -333,21 +334,6 @@ function ReadFact({ work, reads }: { work: Work; reads: ReadSummary | undefined 
             </small>
         </>
     );
-}
-
-function Summary({ work }: { work: Work }) {
-    const { summaryHtml } = useApp();
-    if (!work.summary) {
-        return (
-            <blockquote>
-                <p>
-                    <small>No summary.</small>
-                </p>
-            </blockquote>
-        );
-    }
-    // biome-ignore lint/security/noDangerouslySetInnerHtml: the server stores summaries as sanitised XHTML (rawr-xhtml); showing them as HTML is the point.
-    return <blockquote dangerouslySetInnerHTML={{ __html: summaryHtml(work.summary, []) }} />;
 }
 
 /** The first few names as slips, then how many more. */

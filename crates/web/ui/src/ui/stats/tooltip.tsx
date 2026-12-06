@@ -1,7 +1,7 @@
 import type { RefObject } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-/** The chart marks that a slip names: bars, cells and rows whose label says what they count. */
+/** The chart marks that the tooltip names: bars, cells and rows whose label says what they count. */
 const MARKS = "figure :is(ol, menu) > li > button[aria-label]";
 
 interface Tip {
@@ -10,10 +10,10 @@ interface Tip {
     box: DOMRect;
 }
 
-/** Slip: one tooltip for the chart marks in `root`, on hover and on keyboard focus. It repeats the mark's label, which
+/** One tooltip for the chart marks in `root`, on hover and on keyboard focus. It repeats the mark's label, which
  * the bar alone does not show. */
-export function Slip({ root }: { root: RefObject<HTMLElement | null> }) {
-    const slip = useRef<HTMLElement>(null);
+export function Tooltip({ root }: { root: RefObject<HTMLElement | null> }) {
+    const tooltip = useRef<HTMLElement>(null);
     const [tip, setTip] = useState<Tip | null>(null);
 
     useEffect(() => {
@@ -72,7 +72,7 @@ export function Slip({ root }: { root: RefObject<HTMLElement | null> }) {
     // Placed once its words are in, so that its own size keeps it on the screen: over the mark, or under it near the
     // top of the window.
     useLayoutEffect(() => {
-        const element = slip.current;
+        const element = tooltip.current;
         if (!element || !tip) return;
         const { box } = tip;
         const below = box.top < element.offsetHeight + 24;
@@ -84,7 +84,7 @@ export function Slip({ root }: { root: RefObject<HTMLElement | null> }) {
     }, [tip]);
 
     return (
-        <aside id="slip" role="tooltip" hidden={tip === null} ref={slip}>
+        <aside id="tip" role="tooltip" hidden={tip === null} ref={tooltip}>
             <p>{tip?.text}</p>
         </aside>
     );

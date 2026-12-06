@@ -9,6 +9,7 @@ import type { ApiFailure, ApiResult } from "./api/client";
 import type { Cadence } from "./catalogue/cadence";
 import type { RangeKind } from "./catalogue/facets";
 import type { Range } from "./catalogue/query";
+import type { Status } from "./catalogue/work-states";
 import type { Day } from "./days";
 import { assertNever } from "./result";
 import type { Upload } from "./upload";
@@ -41,14 +42,6 @@ export function formatNumber(value: number): string {
 /** "1 work", "2,400 works". */
 export function plural(count: number, one: string, many = `${one}s`): string {
     return `${formatNumber(count)} ${count === 1 ? one : many}`;
-}
-
-/** Word counts read best short: 1.2k, 458k, 1.1M. */
-export function formatWords(words: number): string {
-    if (words >= 1_000_000) return `${(words / 1_000_000).toFixed(1)}M`;
-    if (words >= 10_000) return `${Math.round(words / 1_000)}k`;
-    if (words >= 1_000) return `${(words / 1_000).toFixed(1)}k`;
-    return String(words);
 }
 
 export function formatBytes(bytes: number): string {
@@ -151,7 +144,7 @@ function isFirstOfYear(day: Day): boolean {
     return dateOf(day).getUTCMonth() === 0 && dateOf(day).getUTCDate() === 1;
 }
 
-/** A range as a slip says it: "2,000 to under 20,000 words", "2015 to 2017", "March 2024", "from 3 Jan 2024". */
+/** A range as an applied filter says it: "2,000 to under 20,000 words", "2015 to 2017", "March 2024", "from 3 Jan 2024". */
 export function formatRange(kind: RangeKind, range: Range): string {
     const { from, to } = range;
     switch (kind) {
@@ -203,6 +196,27 @@ export function shortFandom(name: string): string {
 export function shortFandoms(names: readonly string[]): string[] {
     return [...new Set(names.map(shortFandom))];
 }
+
+/** A work's status where room is short: the card's typed line and the comparison. */
+export const STATUS_SHORT: Readonly<Record<Status, string>> = {
+    complete: "Complete",
+    progress: "WIP",
+    stale: "Stale WIP",
+};
+
+/** A work's status on the entry's stamp. */
+export const STATUS_STAMP: Readonly<Record<Status, string>> = {
+    complete: "Complete",
+    progress: "In progress",
+    stale: "Stale WIP",
+};
+
+/** A work's status in full: the status filter. */
+export const STATUS_LONG: Readonly<Record<Status, string>> = {
+    complete: "Complete",
+    progress: "In progress",
+    stale: "Stale work in progress",
+};
 
 const RATING_WORDS = new Map([
     ["G", "General"],
@@ -269,6 +283,9 @@ function wordsOf(text: string): string[] {
 function hasLetter(word: string): boolean {
     return /\p{L}/u.test(word);
 }
+
+/** The title of a control that is off because the server does not answer. */
+export const NEEDS_SERVER = "Needs the library server";
 
 /** Why a request to the server did not succeed. */
 export function describeFailure(failure: ApiFailure): string {

@@ -81,9 +81,9 @@ describe("read log", () => {
         const reads = createReads(h.deps);
         await reads.revalidate();
         await reads.revalidate();
-        expect(reads.readsStore.get().error).toContain("500");
+        expect(reads.readsStore.get().error).toEqual({ kind: "error", message: "server answered 500" });
         await reads.revalidate();
-        expect(reads.readsStore.get().error).toContain("offline");
+        expect(reads.readsStore.get().error).toEqual({ kind: "offline" });
         expect(reads.readsStore.get().log).toEqual(LOG);
     });
 
@@ -117,7 +117,7 @@ describe("read log", () => {
         const reads = createReads(h.deps);
         const syncStore = createStore({ checkedAt: null } as SyncState);
         followSync(reads, syncStore);
-        syncStore.patch({ error: "offline" });
+        syncStore.patch({ error: { kind: "offline" } });
         expect(h.calls).toHaveLength(0);
         syncStore.patch({ checkedAt: 1 });
         await reads.revalidate();

@@ -1,6 +1,6 @@
 import sprite from "@rawr/theme/icons.svg?url&no-inline";
 
-export type IconName =
+type IconName =
     | "bang"
     | "bookmark"
     | "check"

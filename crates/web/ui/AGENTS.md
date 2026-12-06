@@ -95,7 +95,8 @@ A layer can import only from the layers below it.
 - **The address holds the view.** The hash router (`lib/platform/router.ts`) keeps the route in a store. The
   catalogue state (search, filters, sort, page) and the open entry live in the hash query, so back, forward, a
   reload and a bookmark keep them. `lib/catalogue/catalogue-url.ts` converts both ways and tolerates junk: a
-  hand-typed address must never break the page. Values travel by name, never by dictionary index.
+  hand-typed address must never break the page. Values travel by name, never by dictionary index. The queue's address
+  keeps the catalogue state too, so that its way back finds the same results.
 - **The session holds the queue.** The consideration queue, the hidden works and the chosen work are in
   `sessionStorage` through the `ValueStore` interface. They stay after a reload and end when the tab closes.
   "Reset" clears them.
@@ -112,9 +113,14 @@ A layer can import only from the layers below it.
 | `lib/catalogue/work.ts`            | One work as the page shows it, and the slips a card has room for.                    |
 | `lib/catalogue/applied.ts`         | The filters in force, as the slips over the results.                                 |
 | `lib/catalogue/facet-values.ts`    | Which values a facet's group shows, and in what order.                               |
+| `lib/queue/session.ts`             | The queue, the hidden works and the chosen work, kept for the tab's lifetime.        |
+| `lib/queue/compare.ts`             | Which facts are the same for all candidates, and what sets one apart.                |
 | `ui/breakpoints.ts`                | The widths where the layout changes. The style sheet repeats them.                   |
 | `ui/catalogue/`                    | The filters, the quick views, the cards, the landing view and the pager.             |
 | `ui/entry/`                        | The entry drawer.                                                                    |
+| `ui/entry/get-work.tsx`            | Download EPUB and Export to target, for the entry and the queue.                     |
+| `ui/queue/`                        | The queue view: the line-up, the choice and the comparison.                          |
+| `ui/use-fold.ts`                   | A side sheet that folds into a rail: the filters and the line-up.                    |
 
 The read log's writes (`reads.record`, `reads.undo`) also return an `ApiResult`; nothing in the client throws.
 
@@ -123,18 +129,19 @@ latest state in the address, not the state that a deferred render shows.
 
 ### 4.5 Routes
 
-| Hash                  | View                                                |
-| --------------------- | --------------------------------------------------- |
-| `#/`                  | The catalogue. Its query holds the catalogue state. |
-| `#/stats`             | Stats (the old screen).                             |
-| `#/upload`            | Upload (the old screen).                            |
-| `#/about`             | About (the old screen).                             |
-| any, with `work=<id>` | The entry drawer for one work, over the view.       |
+| Hash        | View                                                |
+| ----------- | --------------------------------------------------- |
+| `#/`        | The catalogue. Its query holds the catalogue state. |
+| `#/queue`   | The queue. Its query keeps the catalogue state.     |
+| `#/stats`   | Stats (the old screen).                             |
+| `#/upload`  | Upload (the old screen).                            |
+| `#/about`   | About (the old screen).                             |
+| `work=<id>` | The entry drawer for one work, over either view.    |
 
 The old address `#/works/<id>` opens that entry over the catalogue.
 
-Planned in later steps: `#/queue` (the line-up and the comparison), and one Stats view that holds Health, the device
-and sync panel and upload. `#/upload` and `#/about` then open Stats.
+Planned in a later step: one Stats view that holds Health, the device and sync panel and upload. `#/upload` and
+`#/about` then open Stats.
 
 ## 5. Markup and style
 

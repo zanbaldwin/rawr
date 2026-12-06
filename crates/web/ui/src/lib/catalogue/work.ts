@@ -64,6 +64,11 @@ function valuesOf(csr: Csr, row: number): Uint32Array {
     return csr.values.subarray(csr.offsets[row]!, csr.offsets[row + 1]!);
 }
 
+/** The names of a work's tags of one kind, in the work's order. */
+export function tagNames(work: Work, kind: TagKind): string[] {
+    return work.tags.filter((tag) => tag.kind === kind).map((tag) => tag.name);
+}
+
 export function readWork(catalogue: Catalogue, row: number): Work {
     const { library } = catalogue;
     const { dict, enums } = library;

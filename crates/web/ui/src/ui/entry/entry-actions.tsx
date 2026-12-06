@@ -1,34 +1,28 @@
 import type { ReadEventDto } from "@rawr/types/ReadEventDto";
 import { useState } from "react";
-import { epubUrl } from "../../lib/api/client";
 import type { Work } from "../../lib/catalogue/work";
 import { dayToIso, isoToDays } from "../../lib/days";
-import { describeExport, describeFailure, formatDay } from "../../lib/wording";
+import { describeFailure, formatDay } from "../../lib/wording";
 import { useApp } from "../app-context";
 import { Icon } from "../icon";
 import { useSay } from "../said";
 import { useStore } from "../use-store";
-
-const NEEDS_SERVER = "Needs the library server";
+import type { Outcome } from "./get-work";
+import { GetWork, NEEDS_SERVER, useExport } from "./get-work";
 
 /** What you can do with the work, always in reach. All but opening it on AO3 need the server. */
 export function EntryActions({ work }: { work: Work }) {
-    const { api, reads, sync, todayStore } = useApp();
+    const { reads, sync, todayStore } = useApp();
     const say = useSay();
     const { online } = useStore(sync.syncStore);
     const today = dayToIso(useStore(todayStore));
     const [busy, setBusy] = useState(false);
-    const [outcome, setOutcome] = useState<{ text: string; failed: boolean } | null>(null);
+    const { exporting, exportWork } = useExport();
+    const [outcome, setOutcome] = useState<Outcome | null>(null);
     const [date, setDate] = useState(today);
     const [chapterUpdate, setChapterUpdate] = useState(false);
-    const unavailable = !online || busy;
+    const unavailable = !online || busy || exporting;
 
-    const exportVersion = async () => {
-        setBusy(true);
-        const result = await api.exportVersion(work.cid);
-        setOutcome({ text: describeExport(result), failed: result.kind !== "ok" });
-        setBusy(false);
-    };
     const undoRead = async (event: ReadEventDto) => {
         const result = await reads.undo(event);
         if (result.kind === "ok") return;
@@ -55,29 +49,7 @@ export function EntryActions({ work }: { work: Work }) {
                 {outcome?.text}
             </output>
             <menu aria-label="Actions">
-                <li>
-                    <a
-                        href={online ? epubUrl(work.cid) : undefined}
-                        target="_blank"
-                        rel="noopener"
-                        aria-disabled={!online || undefined}
-                        title={online ? undefined : NEEDS_SERVER}
-                    >
-                        <Icon name="import" />
-                        <span>Download EPUB</span>
-                    </a>
-                </li>
-                <li>
-                    <button
-                        type="button"
-                        disabled={unavailable}
-                        title={online ? undefined : NEEDS_SERVER}
-                        onClick={() => void exportVersion()}
-                    >
-                        <Icon name="send" />
-                        <span>Export to target</span>
-                    </button>
-                </li>
+                <GetWork work={work} busy={busy || exporting} onExport={() => void exportWork(work).then(setOutcome)} />
                 <li>
                     <a href={`https://archiveofourown.org/works/${work.id}`} target="_blank" rel="noopener noreferrer">
                         <Icon name="ext" />

@@ -3,8 +3,8 @@ import type { CatalogueState, QueryResult, Sort } from "../../lib/catalogue/quer
 import { isLanding, SORTS, totalFilterCount } from "../../lib/catalogue/query";
 import { formatNumber, plural } from "../../lib/wording";
 import { Icon } from "../icon";
+import type { Fold } from "../use-fold";
 import type { Update } from "./use-catalogue-state";
-import type { Fold } from "./use-facets-fold";
 
 const SORT_LABELS: Readonly<Record<Sort, string>> = {
     best: "Best match",

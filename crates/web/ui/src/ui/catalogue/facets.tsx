@@ -4,9 +4,9 @@ import type { CatalogueState, QueryResult } from "../../lib/catalogue/query";
 import { clearAll, clearFilters, totalFilterCount } from "../../lib/catalogue/query";
 import { plural } from "../../lib/wording";
 import { Icon } from "../icon";
+import type { Fold } from "../use-fold";
 import { FacetGroup } from "./facet-group";
 import type { Update } from "./use-catalogue-state";
-import type { Fold } from "./use-facets-fold";
 
 interface Props {
     catalogue: Catalogue;

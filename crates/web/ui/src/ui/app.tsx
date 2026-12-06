@@ -9,6 +9,7 @@ import { BootState } from "./boot-state";
 import { CatalogueView } from "./catalogue/catalogue-view";
 import { ErrorBoundary } from "./error-boundary";
 import { OfflineNotice } from "./offline-notice";
+import { QueueView } from "./queue/queue-view";
 import { SaidProvider } from "./said";
 import { UpdateToast } from "./update-toast";
 import { useBodyState } from "./use-body-state";
@@ -36,6 +37,8 @@ function layoutOf(route: Route): string {
     switch (route.name) {
         case "catalogue":
             return "browse";
+        case "queue":
+            return "queue";
         case "stats":
         case "upload":
         case "about":
@@ -60,6 +63,8 @@ function View() {
     switch (route.name) {
         case "catalogue":
             return <CatalogueView catalogue={catalogue} />;
+        case "queue":
+            return <QueueView catalogue={catalogue} />;
         case "stats":
             return (
                 <section id="insights" aria-label="Stats">

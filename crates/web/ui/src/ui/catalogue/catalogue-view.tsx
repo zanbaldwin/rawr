@@ -10,8 +10,10 @@ import { useApp } from "../app-context";
 import { MEDIUM } from "../breakpoints";
 import { Entry } from "../entry/entry";
 import { useBodyState } from "../use-body-state";
+import { useFold } from "../use-fold";
 import { useMediaQuery } from "../use-media-query";
 import { useStore } from "../use-store";
+import { useTitle } from "../use-title";
 import { AppliedFilters } from "./applied-filters";
 import { Card } from "./card";
 import { EstimateNote } from "./estimate-note";
@@ -22,7 +24,6 @@ import { QuickViews } from "./quick-views";
 import { ResultsHeader } from "./results-header";
 import { useCatalogueKeys } from "./use-catalogue-keys";
 import { useCatalogueState } from "./use-catalogue-state";
-import { useFacetsFold } from "./use-facets-fold";
 
 /** Cards on the landing view: the most recently added works. */
 const LANDING_CARDS = 12;
@@ -48,20 +49,13 @@ export function CatalogueView({ catalogue }: { catalogue: Catalogue }) {
     /** The works J and K walk with an entry open: the landing's cards, or every result. */
     const walked = landing ? rows : result.rows;
     const entryRow = work === null ? null : (catalogue.rows.get(work) ?? null);
-    const [fold, setFold] = useFacetsFold();
+    const [fold, setFold] = useFold("facets");
     const medium = useMediaQuery(MEDIUM);
 
     useBodyState("landing", String(landing));
     useBodyState("facets", fold);
     useBodyState("detail", entryRow === null ? "closed" : "open");
-    const title = entryRow === null ? "Library: rawr" : `${catalogue.library.title[entryRow]}: rawr`;
-    useEffect(() => {
-        const before = document.title;
-        document.title = title;
-        return () => {
-            document.title = before;
-        };
-    }, [title]);
+    useTitle(entryRow === null ? "Library: rawr" : `${catalogue.library.title[entryRow]}: rawr`);
 
     // A page turned by J or K puts the focus on the card at the edge it came from, once that page shows.
     const turnedTo = useRef<{ page: number; edge: "first" | "last" } | null>(null);

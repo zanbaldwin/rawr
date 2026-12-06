@@ -258,6 +258,44 @@ cite {
         display: none;
     }
 
+    /* The queue: always one press away */
+    #queue-open {
+        margin-bottom: 0.5rem;
+        min-height: 2.2rem;
+        padding: 0.3rem 0.55rem 0.3rem 0.65rem;
+        gap: 0.5rem;
+        font-size: 0.88rem;
+        color: var(--desk-ink);
+        background: color-mix(in srgb, var(--sheet) 55%, transparent);
+        border-color: var(--desk-line);
+        & svg {
+            width: 15px;
+            height: 15px;
+        }
+        & data {
+            min-width: 1.45rem;
+            font: 700 0.74rem / 1 var(--mono);
+            padding: 0.22rem 0.34rem;
+            border-radius: 2px;
+            background: color-mix(in srgb, var(--desk-ink) 14%, transparent);
+        }
+        &:has(data:not([value="0"])) data {
+            background: var(--rust);
+            color: var(--on-rust);
+        }
+        &[aria-pressed="true"] {
+            background: var(--sheet);
+            border-color: var(--rust);
+            box-shadow: inset 0 -2px var(--rust);
+        }
+        &:hover {
+            background: var(--sheet);
+        }
+        & data[data-state="bump"] {
+            animation: bump 0.4s ease;
+        }
+    }
+
     @media (max-width: 1099px) {
         search {
             flex-basis: 20rem;
@@ -276,10 +314,24 @@ cite {
             flex: 1 1 100%;
             padding-bottom: 0.4rem;
         }
+        #queue-open {
+            order: 2;
+            margin: 0 0 0.3rem auto;
+            min-height: 2rem;
+        }
+        #queue-open > span {
+            display: none;
+        }
         nav {
             order: 5;
             width: 100%;
         }
+    }
+}
+
+@keyframes bump {
+    35% {
+        scale: 1.35;
     }
 }
 
@@ -308,7 +360,7 @@ main {
         grid-template-columns: 2.9rem minmax(0, 1fr);
     }
 
-    & > :is(#facets, #results, #insights) {
+    & > :is(#facets, #results, #queue, #insights) {
         display: flex;
         flex-direction: column;
         min-height: 0;
@@ -327,10 +379,13 @@ main {
         grid-column: 2;
         grid-row: 1;
     }
-    & > #insights {
+    & > :is(#queue, #insights) {
         display: none;
         grid-column: 1 / -1;
         grid-row: 1;
+    }
+    [data-view="queue"] & > #queue {
+        display: grid;
     }
     [data-view="insights"] & {
         & > :is(#facets, #results) {
@@ -1719,6 +1774,800 @@ main {
         }
         :is(#drawer-keys, #keys) {
             display: none;
+        }
+    }
+}
+
+/* Queue: gather, compare, choose -------------------------------------------------------------------------------- */
+
+#queue {
+    position: relative;
+    grid-template-columns: 15.5rem minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-areas: "head head" "confirm confirm" "line choice" "line compare";
+    background: var(--sheet);
+    --surface: var(--sheet);
+    [data-lineup="folded"] & {
+        grid-template-columns: 2.9rem minmax(0, 1fr);
+    }
+    &[data-state="empty"] {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "head" "confirm" "choice" "compare";
+        & > #lineup {
+            display: none;
+        }
+    }
+
+    & > header {
+        grid-area: head;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.4rem 0.9rem;
+        min-height: 2.9rem;
+        padding: 0.4rem 0.9rem;
+        border-bottom: 2px solid var(--red-rule);
+        & h2 {
+            font-size: 1.08rem;
+        }
+        & > p {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            font-size: 0.8rem;
+            color: var(--muted);
+        }
+        #queue-count {
+            display: block;
+            font-size: 0.82rem;
+        }
+        #queue-count data {
+            font: 700 0.84rem var(--mono);
+            color: var(--ink);
+        }
+        /* Always in the page, so that screen readers hear each new line; it takes room only while it says something */
+        #queue-say {
+            flex-basis: 100%;
+            order: 9;
+            font-size: 0.82rem;
+            color: var(--green);
+            overflow-wrap: anywhere;
+            &:empty {
+                position: absolute;
+            }
+        }
+        #queue-say[data-state="failed"] {
+            color: var(--o-fail);
+        }
+        & menu {
+            margin-left: auto;
+            gap: 0.4rem;
+        }
+        #reset-ask:disabled {
+            opacity: 0.45;
+            cursor: default;
+        }
+    }
+
+    /* Reset: an inline confirmation in the theme's confirm style */
+    #reset-confirm {
+        grid-area: confirm;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.6rem 1.2rem;
+        margin: 0.6rem 0.9rem 0;
+        padding: 0.7rem 0.85rem;
+        border-left: 4px solid var(--o-fail);
+        background: color-mix(in srgb, var(--o-fail) 9%, transparent);
+        & p {
+            font-size: 0.86rem;
+        }
+    }
+
+    /* The line-up: every candidate in order, and the hidden works. It folds into a rail like the filters do, and on
+     medium windows it lies over the comparison when unfolded. */
+    #lineup {
+        grid-area: line;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        background: var(--side);
+        --surface: var(--side);
+        border-right: 1px solid var(--line);
+        & > header {
+            flex: none;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            min-height: 2.4rem;
+            padding: 0.25rem 0.4rem 0.25rem 0.8rem;
+            border-bottom: 1px solid var(--rule);
+            & h3 {
+                font-size: 0.92rem;
+            }
+            & > data {
+                font: 700 0.7rem / 1 var(--mono);
+                padding: 0.18rem 0.34rem;
+                border-radius: 2px;
+                background: var(--rust);
+                color: var(--on-rust);
+            }
+            & button {
+                margin-left: auto;
+                color: var(--muted);
+                border-color: transparent;
+            }
+            & button svg {
+                transition: rotate 0.15s ease;
+            }
+        }
+        & > section {
+            flex: 1;
+            min-height: 0;
+            overflow: auto;
+            display: grid;
+            align-content: start;
+            gap: 0.9rem;
+            padding: 0.5rem 0.8rem 1.2rem;
+        }
+        & section h4 {
+            display: flex;
+            align-items: baseline;
+            gap: 0.5rem;
+            margin: 0;
+            padding: 0.35rem 0 0.2rem;
+            font-size: 0.84rem;
+            border-bottom: 1px solid var(--rule);
+        }
+        & section h4 small {
+            font: 400 0.72rem var(--mono);
+            color: var(--muted);
+        }
+        & section > section {
+            display: grid;
+            align-content: start;
+            gap: 0.3rem;
+            min-width: 0;
+        }
+        & section > section > p {
+            font-size: 0.78rem;
+            color: var(--muted);
+        }
+        & ol {
+            counter-reset: candidate;
+        }
+        & :is(ol, ul) > li {
+            position: relative;
+            display: grid;
+            align-items: center;
+            gap: 0.1rem 0.2rem;
+            border-bottom: 1px solid var(--rule);
+            border-radius: 2px;
+        }
+        & ol > li {
+            counter-increment: candidate;
+            grid-template-columns: 1.4rem minmax(0, 1fr);
+            grid-auto-flow: column;
+            grid-auto-columns: auto;
+            padding: 0.3rem 0.1rem 0.3rem 0.2rem;
+            cursor: grab;
+            &::before {
+                content: counter(candidate);
+                font: 700 0.74rem / 1 var(--mono);
+                color: var(--rust);
+                text-align: center;
+            }
+            &:hover {
+                background: color-mix(in srgb, var(--ink) 4%, transparent);
+            }
+            &[data-state="chosen"] {
+                background: var(--sel);
+                box-shadow: inset 3px 0 var(--rust);
+            }
+            &[data-drag="dragging"] {
+                opacity: 0.4;
+            }
+            &[data-drag="before"] {
+                box-shadow: inset 0 2px var(--rust);
+            }
+            &[data-drag="after"] {
+                box-shadow: inset 0 -2px var(--rust);
+            }
+        }
+        & ul > li {
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: 0.1rem 0.4rem;
+            padding: 0.3rem 0.1rem;
+        }
+        & li > button:first-of-type {
+            display: grid;
+            justify-content: stretch;
+            justify-items: start;
+            gap: 0.05rem;
+            width: 100%;
+            min-width: 0;
+            min-height: 0;
+            padding: 0.1rem 0.2rem;
+            border: 0;
+            text-align: left;
+            white-space: normal;
+            font: 600 0.82rem / 1.25 var(--sans);
+            & cite {
+                max-width: 100%;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            & small {
+                font: 400 0.72rem / 1.2 var(--sans);
+                color: var(--muted);
+            }
+            & small data {
+                font-size: 0.7rem;
+            }
+        }
+        & ol > li > button:not(:first-of-type) {
+            width: 1.5rem;
+            min-height: 1.5rem;
+            color: var(--muted);
+            border-color: transparent;
+        }
+        & ol > li > button:not(:first-of-type):hover {
+            color: var(--ink);
+        }
+        & ol > li > button:disabled {
+            opacity: 0.3;
+            cursor: default;
+        }
+        & ul > li > button:last-child {
+            padding: 0 0.45rem;
+            font-size: 0.74rem;
+            border-color: var(--chip-line);
+        }
+        & section > section > menu {
+            margin-top: 0.3rem;
+        }
+        & section > small {
+            font-size: 0.74rem;
+            color: var(--faint);
+        }
+
+        /* The arrows that move a candidate show where the pointer or the focus is; on a touch screen, always */
+        @media (hover: hover) {
+            & ol > li:not(:hover, :focus-within) > button:is(:nth-of-type(2), :nth-of-type(3)) {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                overflow: hidden;
+                clip-path: inset(50%);
+            }
+        }
+
+        [data-lineup="folded"] & {
+            & > section {
+                display: none;
+            }
+            & > header {
+                flex: 1;
+                flex-direction: column;
+                gap: 0.7rem;
+                padding: 0.4rem 0;
+                border-bottom: 0;
+                cursor: pointer;
+            }
+            & > header h3 {
+                writing-mode: vertical-rl;
+                rotate: 180deg;
+                font-size: 0.9rem;
+                color: var(--muted);
+            }
+            & > header:hover h3 {
+                color: var(--ink);
+            }
+            & > header button {
+                margin: 0;
+                order: -1;
+            }
+            & > header button svg {
+                rotate: 180deg;
+            }
+        }
+    }
+
+    /* The links that download an EPUB look like the buttons beside them */
+    :is(#choice, tfoot) a {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.4rem;
+        min-height: 1.75rem;
+        padding: 0.2rem 0.55rem;
+        font: 600 0.8125rem / 1.1 var(--sans);
+        color: var(--ink);
+        text-decoration: none;
+        white-space: nowrap;
+        border: 1px solid currentColor;
+        border-radius: 3px;
+        &:hover {
+            background: color-mix(in srgb, var(--ink) 7%, transparent);
+        }
+        &[aria-disabled="true"] {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+    }
+    :is(#choice, tfoot td[data-state="chosen"]) li:first-child a[href] {
+        color: var(--on-rust);
+        background: var(--rust);
+        border-color: var(--rust);
+        &:hover {
+            background: var(--rust-hover);
+            border-color: var(--rust-hover);
+        }
+    }
+    :is(#choice, tfoot) button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    /* The choice: the chosen candidate with its two actions */
+    #choice {
+        grid-area: choice;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.55rem 1rem;
+        margin: 0.7rem 0.9rem 0;
+        padding: 0.6rem 0.8rem;
+        background: var(--card);
+        --surface: var(--card);
+        border: 1px solid color-mix(in srgb, var(--rust) 50%, transparent);
+        border-left: 4px solid var(--rust);
+        border-radius: 2px;
+        box-shadow: 0 6px 12px -10px rgba(40, 25, 5, 0.6);
+        & > mark {
+            --r: -4deg;
+            font-size: 0.68rem;
+        }
+        & > p {
+            flex: 1 1 14rem;
+            min-width: 0;
+            font-size: 0.86rem;
+        }
+        & > p cite {
+            font-weight: 700;
+        }
+        & menu {
+            gap: 0.4rem;
+        }
+    }
+
+    /* The comparison: one column per candidate, the facts in aligned rows. The names stay at the top and the two
+     ways to get a work stay at the foot, so both are in reach from any row. */
+    #compare {
+        grid-area: compare;
+        min-height: 0;
+        min-width: 0;
+        overflow: auto;
+        padding: 0 0.9rem 0 0;
+        overscroll-behavior-x: contain;
+    }
+    table {
+        --col: 12.5rem;
+        width: 100%;
+        min-width: calc(9rem + var(--cols, 1) * var(--col));
+        table-layout: fixed;
+        border-collapse: separate;
+        border-spacing: 0;
+        font-size: 0.84rem;
+        line-height: 1.4;
+    }
+    col:first-child {
+        width: 8.5rem;
+    }
+    th,
+    td {
+        padding: 0.45rem 0.7rem;
+        text-align: left;
+        vertical-align: top;
+        border-bottom: 1px solid var(--rule);
+    }
+    :is(th, td) + :is(th, td) {
+        border-left: 1px solid var(--line-soft);
+    }
+    tbody th,
+    tfoot th {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        padding-left: 0.9rem;
+        background: var(--sheet);
+        font: var(--label);
+        font-variant-caps: all-small-caps;
+        font-size: 0.84rem;
+        letter-spacing: 0.04em;
+        color: var(--muted);
+        & small {
+            display: block;
+            font: 400 0.68rem / 1.2 var(--sans);
+            font-variant-caps: normal;
+            letter-spacing: 0;
+            color: var(--faint);
+        }
+    }
+    /* The head stays at the top. Its three rows make one cell per candidate: place, move and remove; title and
+       author; choose. */
+    caption {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+    thead {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+    }
+    thead :is(th, td) {
+        padding: 0 0.7rem;
+        background: var(--sheet);
+        border-bottom: 0;
+        &[draggable="true"] {
+            cursor: grab;
+        }
+        &[data-drag="before"] {
+            box-shadow: inset 3px 0 var(--rust);
+        }
+        &[data-drag="after"] {
+            box-shadow: inset -3px 0 var(--rust);
+        }
+        &[data-drag="dragging"] {
+            opacity: 0.45;
+        }
+    }
+    thead tr:not(:first-child) > :first-child {
+        border-left: 1px solid var(--line-soft);
+    }
+    thead tr:first-child > td {
+        padding-top: 0.9rem;
+        padding-bottom: 0.35rem;
+    }
+    thead tr:last-child > td {
+        padding-top: 0.5rem;
+        padding-bottom: 0.6rem;
+        border-bottom: 2px solid var(--red-rule);
+    }
+    /* The corner: how to reorder */
+    thead tr:first-child > td:first-child {
+        position: sticky;
+        left: 0;
+        z-index: 3;
+        padding: 0.9rem 0.7rem 0.6rem 0.9rem;
+        vertical-align: bottom;
+        font: 400 0.74rem / 1.35 var(--sans);
+        color: var(--muted);
+        border-bottom: 2px solid var(--red-rule);
+    }
+    thead td > p {
+        display: flex;
+        align-items: center;
+        gap: 0.2rem;
+        & > data {
+            margin-right: auto;
+            min-width: 1.5rem;
+            height: 1.5rem;
+            display: grid;
+            place-items: center;
+            font: 700 0.78rem / 1 var(--mono);
+            color: var(--on-rust);
+            background: var(--rust);
+            border-radius: 50%;
+        }
+        & button {
+            width: 1.6rem;
+            min-height: 1.6rem;
+            color: var(--muted);
+            border-color: transparent;
+        }
+        & button:hover {
+            color: var(--ink);
+            border-color: color-mix(in srgb, var(--ink) 30%, transparent);
+        }
+        & button:disabled {
+            opacity: 0.3;
+            cursor: default;
+        }
+        & button:nth-of-type(2) svg {
+            scale: -1 1;
+        }
+    }
+    thead th > button {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        min-height: 2.5em;
+        padding: 0;
+        border: 0;
+        text-align: left;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        font: 700 0.95rem / 1.25 var(--sans);
+        color: var(--ink);
+        &:hover {
+            background: none;
+            text-decoration: underline;
+            text-decoration-color: var(--rust);
+            text-underline-offset: 2px;
+        }
+    }
+    thead th > p {
+        margin-top: 0.15rem;
+        font: 400 0.78rem / 1.3 var(--sans);
+        color: var(--muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    thead td > menu button {
+        width: 100%;
+        min-height: 1.9rem;
+    }
+    thead td > menu button[aria-pressed="true"] {
+        background: var(--rust);
+        border-color: var(--rust);
+        color: var(--on-rust);
+    }
+    :is(th, td)[data-state="chosen"] {
+        background: var(--sel);
+    }
+    thead tr:last-child > td[data-state="chosen"] {
+        border-bottom-color: var(--rust);
+    }
+
+    td {
+        & small {
+            color: var(--muted);
+            font-size: 0.76rem;
+        }
+        & :is(data, time) {
+            font-size: 0.8rem;
+            text-shadow: var(--ink-bleed);
+        }
+        & > mark {
+            font-size: 0.56rem;
+            --r: -2deg;
+            margin: 0.1rem 0.3rem 0.1rem 0;
+        }
+        & > mark + mark {
+            --r: 2deg;
+        }
+        & ul {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.25rem;
+        }
+        & ul li {
+            max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-size: 0.74rem;
+            line-height: 1.1rem;
+            padding: 0 0.35rem;
+            border: 1px solid var(--chip-line);
+            border-radius: 2px;
+            color: var(--muted);
+        }
+        & ul li[data-kind="relationship"] {
+            color: var(--ink);
+            background: var(--ship);
+            border-color: var(--ship-line);
+        }
+        & ul li[data-kind="warning"] {
+            color: var(--o-fail);
+            border-color: color-mix(in srgb, var(--o-fail) 65%, transparent);
+            font-weight: 600;
+        }
+        & blockquote {
+            margin: 0;
+            display: -webkit-box;
+            -webkit-line-clamp: 7;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            font-size: 0.82rem;
+            overflow-wrap: anywhere;
+        }
+        & blockquote small {
+            font-size: inherit;
+            color: var(--faint);
+        }
+        & blockquote p {
+            display: inline;
+            margin: 0;
+        }
+        & blockquote p + p::before {
+            content: " ";
+        }
+        & menu {
+            gap: 0.3rem;
+        }
+        & menu > li > * {
+            flex: 1 1 auto;
+        }
+    }
+    /* What sets this candidate apart, as a note in the margin's ink */
+    td > strong {
+        display: inline-block;
+        margin-right: 0.35rem;
+        font: 700 0.6rem / 1 var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        padding: 0.2rem 0.3rem 0.14rem;
+        color: var(--rust);
+        background: var(--ship);
+        border: 1px solid var(--ship-line);
+        border-radius: 2px;
+        vertical-align: 0.12em;
+    }
+    /* Length, drawn against the longest candidate */
+    td > span[style] {
+        display: block;
+        height: 5px;
+        margin-top: 0.35rem;
+        border-radius: 2px;
+        background:
+            linear-gradient(color-mix(in srgb, var(--blue) 70%, var(--sheet)) 0 0) no-repeat 0 0 /
+            max(3px, calc(var(--n) * 100%)) 100%,
+            color-mix(in srgb, var(--ink) 9%, transparent);
+    }
+    td[data-state="chosen"] > span[style] {
+        background:
+            linear-gradient(var(--rust) 0 0) no-repeat 0 0 / max(3px, calc(var(--n) * 100%)) 100%,
+            color-mix(in srgb, var(--ink) 12%, transparent);
+    }
+    /* A row that is the same for every candidate steps back */
+    tr[data-same="true"] td {
+        color: var(--muted);
+    }
+    tr[data-same="true"] td > * {
+        opacity: 0.75;
+    }
+    tfoot th,
+    tfoot td {
+        position: sticky;
+        bottom: 0;
+        z-index: 2;
+        border-bottom: 0;
+        border-top: 2px solid var(--red-rule);
+        padding: 0.55rem 0.7rem 0.65rem;
+        background: var(--sheet);
+    }
+    tfoot th {
+        z-index: 3;
+        padding-left: 0.9rem;
+    }
+    tfoot td[data-state="chosen"] {
+        background: var(--sel);
+    }
+    tfoot :is(a, button) {
+        min-height: 1.9rem;
+        padding: 0.2rem 0.45rem;
+        font-size: 0.78rem;
+    }
+
+    /* Nothing to compare yet */
+    #queue-empty {
+        max-width: 41rem;
+        margin: 2rem auto;
+        padding: 1.2rem 1.3rem 1.3rem;
+        display: grid;
+        gap: 0.7rem;
+        background: var(--card);
+        border: 1px solid var(--card-edge);
+        box-shadow: var(--lift), var(--card-shadow);
+        --surface: var(--card);
+        & h3 {
+            font-size: 1.1rem;
+            padding-bottom: 0.4rem;
+            border-bottom: 2px solid var(--red-rule);
+        }
+        & ol {
+            display: grid;
+            gap: 0.45rem;
+            padding-left: 1.4rem;
+            list-style: decimal;
+            font-size: 0.88rem;
+        }
+        & li::marker {
+            font: 700 0.8rem var(--mono);
+            color: var(--rust);
+        }
+        & p {
+            font-size: 0.84rem;
+            color: var(--muted);
+        }
+        & kbd {
+            margin: 0 0.1rem;
+        }
+    }
+
+    /* Medium windows: the same sheet, with the line-up folded into its rail. Unfolded, it lies over the comparison. */
+    @media (max-width: 1099px) and (min-width: 761px) {
+        &,
+        [data-lineup] & {
+            grid-template-columns: 2.9rem minmax(0, 1fr);
+        }
+        &[data-state="empty"] {
+            grid-template-columns: minmax(0, 1fr);
+        }
+        table {
+            --col: 11.5rem;
+        }
+        col:first-child {
+            width: 7.2rem;
+        }
+        [data-lineup="open"] & #lineup {
+            position: absolute;
+            z-index: 6;
+            inset: 0 auto 0 0;
+            width: 17rem;
+            border-right: 1px solid var(--sheet-edge);
+            box-shadow: var(--shadow-big);
+        }
+    }
+    /* A phone: the sheet scrolls as one page, the comparison only sideways, the line-up under it */
+    @media (max-width: 760px) {
+        overflow: visible;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: none;
+        grid-auto-rows: max-content;
+        &,
+        &[data-state="empty"] {
+            grid-template-areas: "head" "confirm" "choice" "compare" "line";
+        }
+        [data-lineup] & {
+            grid-template-columns: minmax(0, 1fr);
+        }
+        & > header menu {
+            margin-left: 0;
+        }
+        table {
+            --col: min(15rem, 72vw);
+        }
+        col:first-child {
+            width: 6.4rem;
+        }
+        thead tr:first-child > td:first-child {
+            font-size: 0.7rem;
+        }
+        #compare {
+            min-height: auto;
+            overflow: auto;
+            max-height: none;
+            padding-right: 0.5rem;
+            scroll-snap-type: x proximity;
+        }
+        thead,
+        tfoot :is(th, td) {
+            position: static;
+        }
+        tfoot th {
+            position: sticky;
+        }
+        #lineup {
+            border-right: 0;
+            border-top: 2px solid var(--red-rule);
+        }
+        #lineup > header {
+            display: none;
+        }
+        [data-lineup] & #lineup > section {
+            display: grid;
+            overflow: visible;
         }
     }
 }

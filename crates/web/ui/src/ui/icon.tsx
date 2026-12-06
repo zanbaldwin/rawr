@@ -10,6 +10,7 @@ export type IconName =
     | "import"
     | "left"
     | "minus"
+    | "pending"
     | "search"
     | "send"
     | "series"

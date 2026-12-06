@@ -132,7 +132,11 @@ export function Card({ catalogue, row, terms, href, current, place, hidden, show
     );
 }
 
-const STATUS_WORDS: Readonly<Record<Status, string>> = { complete: "Complete", progress: "WIP", stale: "Stale WIP" };
+export const STATUS_WORDS: Readonly<Record<Status, string>> = {
+    complete: "Complete",
+    progress: "WIP",
+    stale: "Stale WIP",
+};
 
 /** The typed line, in the order of need: when it is too short, the last fact goes first. */
 function Facts({ work }: { work: Work }) {

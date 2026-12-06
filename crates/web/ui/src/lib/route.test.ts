@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseHash, redirectOf, routeToHash } from "./route";
+import { parseHash, redirectOf, routeToHash, viewHash } from "./route";
 
 describe("parseHash", () => {
     it("parses the routes", () => {
@@ -8,6 +8,7 @@ describe("parseHash", () => {
         expect(parseHash("#/upload").route).toEqual({ name: "upload" });
         expect(parseHash("#/stats").route).toEqual({ name: "stats" });
         expect(parseHash("#/about").route).toEqual({ name: "about" });
+        expect(parseHash("#/queue").route).toEqual({ name: "queue" });
     });
 
     it("keeps the query attached to the catalogue route", () => {
@@ -28,6 +29,19 @@ describe("parseHash", () => {
         const back = parseHash(routeToHash({ name: "catalogue" }, params));
         expect(back.route).toEqual({ name: "catalogue" });
         expect(back.params.get("q")).toBe("tea");
+    });
+});
+
+describe("viewHash", () => {
+    it("carries the catalogue state between the catalogue and the queue, with the entry asked for", () => {
+        const queue = viewHash(parseHash("#/?q=tea&page=2&work=900000001"), "queue");
+        expect(queue).toBe("#/queue?q=tea&page=2");
+        expect(viewHash(parseHash(queue), "queue", 900_000_002)).toBe("#/queue?q=tea&page=2&work=900000002");
+        expect(viewHash(parseHash(`${queue}&work=900000002`), "catalogue")).toBe("#/?q=tea&page=2");
+    });
+
+    it("finds no catalogue state in another view's address", () => {
+        expect(viewHash(parseHash("#/stats?q=tea"), "queue")).toBe("#/queue");
     });
 });
 

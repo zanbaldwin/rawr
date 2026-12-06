@@ -7,6 +7,7 @@ import type { Readable } from "./store";
 
 export type Route =
     | { name: "catalogue" }
+    | { name: "queue" }
     | { name: "upload" }
     | { name: "stats" }
     | { name: "about" }
@@ -24,6 +25,7 @@ export interface Router {
 }
 
 const SINGLE = new Map<string, Route>([
+    ["queue", { name: "queue" }],
     ["upload", { name: "upload" }],
     ["stats", { name: "stats" }],
     ["about", { name: "about" }],
@@ -51,11 +53,34 @@ export function redirectOf(hash: string): string | null {
     return `#/?work=${id}`;
 }
 
+/** The catalogue and the queue hold the catalogue state and the open entry in their address. The queue keeps the
+ * catalogue state so that its way back finds the same results. The other views hold neither. */
+export function holdsCatalogue(route: Route): boolean {
+    return route.name === "catalogue" || route.name === "queue";
+}
+
+/** The catalogue state in an address, without the open entry. */
+export function catalogueParams({ route, params }: RouteState): URLSearchParams {
+    const kept = new URLSearchParams(holdsCatalogue(route) ? params : undefined);
+    kept.delete("work");
+    return kept;
+}
+
+/** The way between the catalogue and the queue: `view`'s address with the catalogue state of `from`, and the entry
+ * `work` open over it. */
+export function viewHash(from: RouteState, view: "catalogue" | "queue", work: number | null = null): string {
+    const params = catalogueParams(from);
+    if (work !== null) params.set("work", String(work));
+    return routeToHash({ name: view }, params);
+}
+
 export function routeToHash(route: Route, params?: URLSearchParams): string {
     const query = params && params.size > 0 ? `?${params.toString()}` : "";
     switch (route.name) {
         case "catalogue":
             return `#/${query}`;
+        case "queue":
+            return `#/queue${query}`;
         case "upload":
             return "#/upload";
         case "stats":

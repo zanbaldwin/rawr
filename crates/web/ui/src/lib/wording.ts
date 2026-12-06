@@ -96,7 +96,7 @@ export function formatDaysAgo(day: Day, today: Day): string {
     return `${plural(Math.floor(days / 365.25), "year")} ago`;
 }
 
-const WORDS_A_MINUTE = 250;
+export const WORDS_A_MINUTE = 250;
 
 /** At 250 words a minute: "about 12 min", "about 3 h 20 min", "about 41 h". */
 export function formatReadingTime(words: number): string {

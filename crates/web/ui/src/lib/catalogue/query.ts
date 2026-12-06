@@ -106,6 +106,19 @@ export function setChoice(state: CatalogueState, key: FacetKey, value: string, c
     return { ...state, choices, page: 1 };
 }
 
+/** The same choice for many values of one facet, in one change: one copy of its choices however many values. */
+export function setChoices(
+    state: CatalogueState,
+    key: FacetKey,
+    values: Iterable<string>,
+    choice: Choice,
+): CatalogueState {
+    const next = new Map(state.choices[key]);
+    for (const value of values) next.set(value, choice);
+    if (next.size === 0) return state;
+    return { ...state, choices: { ...state.choices, [key]: next }, page: 1 };
+}
+
 /** A press on a value: one press includes it, one more lets it go. With `leaveOut`, the same for leaving it out. */
 export function pressValue(state: CatalogueState, key: FacetKey, value: string, leaveOut: boolean): CatalogueState {
     const current = state.choices[key]?.get(value);

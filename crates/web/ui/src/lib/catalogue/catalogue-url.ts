@@ -6,8 +6,8 @@ import { dayToIso, parseDay } from "../days";
 import { routeToHash } from "../route";
 import type { Facet, FacetKey, RangeFacetKey, RangeKind } from "./facets";
 import { FACET_KEYS, RANGE_KINDS } from "./facets";
-import type { CatalogueState, Range } from "./query";
-import { DEFAULT_STATE, PAGE_SIZES, rangeOf, SORTS, setChoice } from "./query";
+import type { CatalogueState, Choice, Range } from "./query";
+import { DEFAULT_STATE, PAGE_SIZES, rangeOf, SORTS } from "./query";
 
 const RANGE_KEYS = Object.keys(RANGE_KINDS) as RangeFacetKey[];
 
@@ -58,14 +58,17 @@ function parseRange(kind: RangeKind, text: string | null): Range | null {
 
 /** `facets`: the catalogue's, which say which value keys exist. */
 export function stateFromParams(params: URLSearchParams, facets: Readonly<Record<FacetKey, Facet>>): CatalogueState {
-    let state: CatalogueState = { ...DEFAULT_STATE, text: params.get("q") ?? "" };
+    // One map per facet for all its values: an address can carry hundreds of them.
+    const choices: Partial<Record<FacetKey, Map<string, Choice>>> = {};
     for (const [name, text] of params) {
         if (name !== "inc" && name !== "exc") continue;
         const colon = text.indexOf(":");
         const key = text.slice(0, colon);
         const value = text.slice(colon + 1);
         if (colon < 0 || !isFacetKey(key) || !facets[key].index.has(value)) continue;
-        state = setChoice(state, key, value, name === "inc" ? "include" : "exclude");
+        const chosen = choices[key] ?? new Map<string, Choice>();
+        chosen.set(value, name === "inc" ? "include" : "exclude");
+        choices[key] = chosen;
     }
     const ranges: Partial<Record<RangeFacetKey, Range>> = {};
     for (const key of RANGE_KEYS) {
@@ -76,7 +79,8 @@ export function stateFromParams(params: URLSearchParams, facets: Readonly<Record
     const page = Number(params.get("page"));
     const pageSize = PAGE_SIZES.find((size) => String(size) === params.get("per"));
     return {
-        ...state,
+        text: params.get("q") ?? "",
+        choices,
         ranges,
         sort: sort ?? DEFAULT_STATE.sort,
         page: Number.isSafeInteger(page) && page > 1 ? page : DEFAULT_STATE.page,

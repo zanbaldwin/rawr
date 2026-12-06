@@ -2584,15 +2584,25 @@ main {
     }
 }
 
-/* Insights: Stats, one sheet that scrolls: the head, the totals, the archive's health, then this device ------------ */
+/* Insights: Stats, one sheet that scrolls: the head, the totals, the library charts, the archive's health, then this
+   device -------------------------------------------------------------------------------------------------------- */
 
 #insights {
-    /* A blue ink for the counts, the same in both themes, so that a chart means the same in both */
+    /* Chart inks: a blue ink for the counts, the same in both themes so that a chart means the same in both; rust for a
+       choice; pencil hatching for the whole library */
     --bar: color-mix(in srgb, var(--blue) 74%, var(--sheet));
+    --bar-off: color-mix(in srgb, var(--bar) 30%, transparent);
+    --hatch: color-mix(in srgb, var(--ink) 15%, transparent);
+    --ghost:
+        repeating-linear-gradient(135deg, var(--hatch) 0 1.5px, transparent 1.5px 5px),
+        color-mix(in srgb, var(--ink) 3.5%, transparent);
+    --plot: 11.5rem;
     background: var(--sheet);
     --surface: var(--sheet);
     [data-theme="dark"] & {
         --bar: color-mix(in srgb, var(--blue) 72%, var(--sheet));
+        --bar-off: color-mix(in srgb, var(--blue) 24%, transparent);
+        --hatch: color-mix(in srgb, var(--ink) 14%, transparent);
     }
 
     /* The sheet's head: the title, when the index was built, and the way to upload */
@@ -2634,6 +2644,10 @@ main {
         #insights-say[data-state="failed"] {
             color: var(--o-fail);
         }
+    }
+    /* A section scrolled into view stays clear of the sticky head */
+    & > section {
+        scroll-margin-top: 2.9rem;
     }
     :is(h4, h5) {
         margin: 0;
@@ -2681,6 +2695,559 @@ main {
         }
         & :is(dd, dt):not(:first-of-type) {
             border-left: 1px solid var(--rule);
+        }
+    }
+
+    /* Library: the head with the count, the choices and the way to the catalogue */
+    #stats > header {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        grid-template-areas: "title count go" "note note note" "chips chips chips";
+        align-items: center;
+        gap: 0.35rem 1rem;
+        min-height: 4.6rem;
+        padding: 0.8rem 1.1rem 0.7rem;
+        border-bottom: 1px solid var(--rule);
+        & hgroup {
+            grid-area: title;
+            display: flex;
+            align-items: baseline;
+            flex-wrap: wrap;
+            gap: 0.1rem 0.9rem;
+            min-width: 0;
+        }
+        & h3 {
+            font-size: 1.15rem;
+        }
+        & hgroup p {
+            font-size: 0.8rem;
+            color: var(--muted);
+        }
+        #stats-count {
+            grid-area: count;
+            font: 0.84rem var(--sans);
+            color: var(--muted);
+            white-space: nowrap;
+        }
+        #stats-count data {
+            font: 700 0.9rem var(--mono);
+            color: var(--ink);
+        }
+        #stats-go {
+            grid-area: go;
+            gap: 0.4rem;
+            flex-wrap: nowrap;
+        }
+        #stats-show {
+            min-height: 2.1rem;
+            padding: 0.3rem 0.8rem;
+            font-size: 0.86rem;
+        }
+        #stats-show data {
+            font: 700 0.84rem var(--mono);
+        }
+        #stats-hidden {
+            grid-area: note;
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            font-size: 0.76rem;
+            color: var(--faint);
+        }
+        #stats-hidden svg {
+            width: 13px;
+            height: 13px;
+            flex: none;
+        }
+        #stats-hidden data {
+            font-size: 0.74rem;
+            color: var(--muted);
+        }
+    }
+    /* The choices, as slips like the catalogue's applied filters */
+    #stats-chips {
+        grid-area: chips;
+        gap: 0.35rem;
+        margin-top: 0.15rem;
+        & button {
+            min-height: 1.65rem;
+            padding: 0.1rem 0.3rem 0.1rem 0.45rem;
+            gap: 0.35rem;
+            font: 500 0.8rem / 1.1 var(--sans);
+            background: var(--card);
+            border-color: color-mix(in srgb, var(--rust) 55%, transparent);
+            border-radius: 2px;
+            box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 12%, transparent);
+            &:hover {
+                border-color: var(--rust);
+            }
+            & small {
+                font: 600 0.66rem / 1 var(--sans);
+                color: var(--muted);
+                text-transform: uppercase;
+                letter-spacing: 0.04em;
+            }
+            & svg {
+                width: 11px;
+                height: 11px;
+                color: var(--muted);
+            }
+        }
+    }
+
+    /* The linked charts */
+    #charts {
+        display: grid;
+        grid-template-columns: 1.05fr 1.3fr 0.9fr 1.55fr 0.95fr;
+        gap: 1rem 1.8rem;
+        padding: 1rem 1.2rem 1.5rem;
+        & > :is(#by-length, #by-year, #by-rating, #by-fandom) {
+            grid-row: span 2;
+        }
+    }
+    #charts figure {
+        position: relative;
+        display: grid;
+        align-content: start;
+        gap: 0.35rem;
+        min-width: 0;
+    }
+    /* A fitted scale: the ghost runs off the top, so it is hatched closer */
+    #charts figure[data-scale="fitted"] {
+        --ghost: repeating-linear-gradient(
+            135deg,
+            color-mix(in srgb, var(--ink) 10%, transparent) 0 1.5px,
+            transparent 1.5px 6px
+        );
+    }
+    #charts figcaption {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 0.1rem 0.5rem;
+        min-height: 1.6rem;
+        & h4 {
+            font-size: 0.95rem;
+        }
+        & small {
+            font: 0.7rem var(--mono);
+            color: var(--muted);
+        }
+        & output {
+            margin-left: auto;
+            font: 0.72rem var(--mono);
+            color: var(--muted);
+        }
+        & output data {
+            color: var(--ink);
+            font-weight: 700;
+        }
+    }
+
+    /* Bars to brush: length and year. Ink over the ghost; a choice in rust, with a bracket over it. */
+    :is(#by-length, #by-year) > * {
+        grid-column: 1;
+    }
+    :is(#by-length, #by-year) > ol {
+        grid-row: 2;
+        position: relative;
+        display: flex;
+        align-items: stretch;
+        gap: 2px;
+        height: var(--plot);
+        padding: 0 1px;
+        border-bottom: 1px solid var(--ink);
+        background: repeating-linear-gradient(180deg, var(--rule) 0 1px, transparent 1px 25%);
+        touch-action: pan-y;
+        user-select: none;
+        -webkit-user-select: none;
+        cursor: crosshair;
+        & > li {
+            flex: 1 1 0;
+            display: flex;
+            min-width: 0;
+        }
+        & button {
+            position: relative;
+            flex: 1;
+            min-width: 0;
+            min-height: 0;
+            padding: 0;
+            background: transparent;
+            border: 0;
+            border-radius: 0;
+            cursor: inherit;
+            &:hover {
+                background: color-mix(in srgb, var(--ink) 4%, transparent);
+            }
+            &::before,
+            &::after {
+                content: "";
+                position: absolute;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                border-radius: 3px 3px 0 0;
+            }
+            &::before {
+                height: min(100%, calc(var(--g) * 100%));
+                background: var(--ghost);
+            }
+            &::after {
+                height: calc(var(--n) * 100%);
+                background: var(--bar);
+                transition: height 0.12s ease-out;
+            }
+            &[aria-pressed="true"]::after {
+                background: var(--rust);
+            }
+            &:focus-visible {
+                outline-offset: 1px;
+            }
+        }
+        &:has([aria-pressed="true"]) button[aria-pressed="false"]::after {
+            background: var(--bar-off);
+        }
+        &::after {
+            content: "";
+            position: absolute;
+            top: -0.25rem;
+            bottom: -1px;
+            display: none;
+            pointer-events: none;
+            left: calc(var(--b0) * 100% / var(--bins));
+            width: calc((var(--b1) - var(--b0) + 1) * 100% / var(--bins));
+            background: color-mix(in srgb, var(--rust) 7%, transparent);
+            border-inline: 1.5px solid var(--rust);
+        }
+        &:has([aria-pressed="true"])::after {
+            display: block;
+        }
+    }
+    :is(#by-length, #by-year) > p {
+        display: grid;
+        grid-template-columns: repeat(var(--bins), minmax(0, 1fr));
+        font: 0.64rem / 1 var(--mono);
+        color: var(--muted);
+        margin-top: -0.1rem;
+        & span {
+            grid-row: 1;
+            grid-column-start: var(--c);
+            white-space: nowrap;
+        }
+    }
+    /* The scale: how many works the top of the plot stands for */
+    :is(#by-length, #by-year) > small {
+        grid-area: 2 / 1;
+        justify-self: start;
+        align-self: start;
+        margin-top: -0.55rem;
+        padding: 0 0.25rem;
+        font: 0.62rem / 1 var(--mono);
+        color: var(--muted);
+        background: var(--sheet);
+        pointer-events: none;
+    }
+    :is(#by-length, #by-year) > figcaption {
+        padding-bottom: 0.5rem;
+    }
+    #by-length > p span {
+        transform: translateX(-50%);
+    }
+    #by-length > p span:first-child {
+        transform: none;
+    }
+    #by-year > p span {
+        justify-self: center;
+    }
+    #by-year figcaption menu {
+        gap: 0;
+        flex-wrap: nowrap;
+        border: 1px solid color-mix(in srgb, var(--ink) 35%, transparent);
+        border-radius: 3px;
+        overflow: hidden;
+        & button {
+            min-height: 1.35rem;
+            padding: 0.05rem 0.45rem;
+            border: 0;
+            border-radius: 0;
+            font: 500 0.74rem / 1 var(--sans);
+            color: var(--muted);
+            &[aria-pressed="true"] {
+                background: var(--ink);
+                color: var(--sheet);
+                font-weight: 700;
+            }
+        }
+    }
+
+    /* Ratings: one bar each, named in words, in the ink of its stamp */
+    #by-rating > menu {
+        display: grid;
+        align-content: start;
+        gap: 3px;
+    }
+    #by-rating button {
+        display: grid;
+        grid-template-columns: 4.4rem minmax(0, 1fr) 2.9rem;
+        align-items: center;
+        justify-content: stretch;
+        gap: 0.5rem;
+        width: 100%;
+        min-height: 1.75rem;
+        padding: 0.1rem 0.3rem;
+        border: 0;
+        border-radius: 2px;
+        font: 400 0.8rem / 1 var(--sans);
+        text-align: left;
+        & > span:first-child {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        & > span:nth-child(2) {
+            position: relative;
+            height: 0.8rem;
+        }
+        & > span:nth-child(2)::before,
+        & > span:nth-child(2)::after {
+            content: "";
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            border-radius: 0 3px 3px 0;
+        }
+        & > span:nth-child(2)::before {
+            width: min(100%, calc(var(--g) * 100%));
+            background: var(--ghost);
+        }
+        & > span:nth-child(2)::after {
+            width: calc(var(--n) * 100%);
+            background: color-mix(in srgb, var(--c) 82%, var(--sheet));
+            transition: width 0.12s ease-out;
+        }
+        & data {
+            font-size: 0.74rem;
+            text-align: right;
+        }
+        &:hover {
+            background: color-mix(in srgb, var(--ink) 4%, transparent);
+        }
+        &[aria-pressed="true"] {
+            background: var(--sel);
+            box-shadow: inset 2px 0 var(--rust);
+            font-weight: 700;
+        }
+    }
+    #by-rating > menu:has([aria-pressed="true"]) button[aria-pressed="false"] {
+        color: var(--muted);
+        & > span:nth-child(2)::after {
+            background: color-mix(in srgb, var(--c) 30%, transparent);
+        }
+    }
+
+    /* Fandoms: a squarified treemap. A cell is a flat tint of the counts' ink, so that its name reads on it. It fills
+       from the foot up to the share that the other choices leave; the rest of the cell shows the library's hatching. */
+    #by-fandom > menu {
+        position: relative;
+        display: block;
+        height: calc(var(--plot) + 1.05rem);
+    }
+    #by-fandom button {
+        --cell: color-mix(in srgb, var(--bar) 40%, var(--sheet));
+        position: absolute;
+        left: calc(var(--x) * 1%);
+        top: calc(var(--y) * 1%);
+        width: calc(var(--w) * 1% - 2px);
+        height: calc(var(--h) * 1% - 2px);
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: flex-start;
+        gap: 1px;
+        min-height: 0;
+        padding: 4px 5px;
+        overflow: hidden;
+        white-space: normal;
+        text-align: left;
+        border: 0;
+        border-radius: 2px;
+        font: 600 0.72rem / 1.1 var(--sans);
+        color: var(--ink);
+        background:
+            linear-gradient(to top, var(--cell) calc(var(--f) * 100%), transparent 0),
+            repeating-linear-gradient(135deg, var(--hatch) 0 1.5px, transparent 1.5px 6px),
+            color-mix(in srgb, var(--ink) 4%, var(--sheet));
+        &:hover {
+            --cell: color-mix(in srgb, var(--bar) 62%, var(--sheet));
+        }
+        & > :is(span, data) {
+            max-width: 100%;
+            overflow: hidden;
+            text-shadow:
+                0 0 2px var(--sheet),
+                0 0 4px var(--sheet);
+        }
+        & > span {
+            display: -webkit-box;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 2;
+            line-clamp: 2;
+        }
+        & > data {
+            font: 400 0.64rem / 1.2 var(--mono);
+            white-space: nowrap;
+            opacity: 0.85;
+        }
+        &[data-type-size="none"] > * {
+            display: none;
+        }
+        &:is([data-type-size="small"], [data-type-size="tiny"]) {
+            padding: 2px 3px;
+        }
+        &:is([data-type-size="small"], [data-type-size="tiny"]) > data {
+            display: none;
+        }
+        &[data-type-size="small"] > span {
+            font-size: 0.62rem;
+            line-height: 1.05;
+        }
+        &[data-type-size="tiny"] > span {
+            font-size: 0.52rem;
+            line-height: 1.05;
+        }
+        &[aria-pressed="true"] {
+            --cell: color-mix(in srgb, var(--rust) 50%, var(--sheet));
+            outline: 2px solid var(--rust);
+            outline-offset: -2px;
+        }
+    }
+    #by-fandom > menu:has([aria-pressed="true"]) button[aria-pressed="false"] {
+        --cell: color-mix(in srgb, var(--bar) 16%, var(--sheet));
+    }
+
+    /* Status and read state: a stacked bar on a ghost track, and a legend that chooses */
+    :is(#by-status, #by-reading) {
+        gap: 0.3rem;
+        grid-template-rows: auto auto auto auto;
+        & > p {
+            display: flex;
+            gap: 2px;
+            height: 0.8rem;
+            border-radius: 2px;
+            overflow: hidden;
+            background: var(--ghost);
+        }
+        & > p > span {
+            flex: 0 0 calc(var(--n) * 100%);
+            min-width: 0;
+            background: color-mix(in srgb, var(--c) 82%, var(--sheet));
+            transition: flex-basis 0.12s ease-out;
+        }
+        & > p > span[data-state="off"] {
+            background: color-mix(in srgb, var(--c) 26%, transparent);
+        }
+        & > menu {
+            display: grid;
+            gap: 1px;
+        }
+        & button {
+            justify-content: flex-start;
+            gap: 0.45rem;
+            width: 100%;
+            min-height: 1.5rem;
+            padding: 0.1rem 0.25rem;
+            border: 0;
+            border-radius: 2px;
+            font: 400 0.8rem / 1 var(--sans);
+            &::before {
+                content: "";
+                flex: none;
+                width: 0.6rem;
+                height: 0.6rem;
+                border-radius: 1px;
+                background: var(--c);
+            }
+            & data {
+                margin-left: auto;
+                font-size: 0.74rem;
+            }
+            &:hover {
+                background: color-mix(in srgb, var(--ink) 4%, transparent);
+            }
+            &[aria-pressed="true"] {
+                background: var(--sel);
+                box-shadow: inset 2px 0 var(--rust);
+                font-weight: 700;
+            }
+        }
+        & > menu:has([aria-pressed="true"]) button[aria-pressed="false"] {
+            color: var(--muted);
+        }
+    }
+
+    /* The table view of each chart, a slip under its link */
+    #charts figure > details {
+        justify-self: start;
+        & > summary {
+            list-style: none;
+            cursor: pointer;
+            font: 0.68rem var(--mono);
+            color: var(--muted);
+            text-decoration: underline dotted;
+            text-underline-offset: 2px;
+        }
+        & > summary::-webkit-details-marker {
+            display: none;
+        }
+        & > summary:hover {
+            color: var(--ink);
+        }
+        &[open] > summary {
+            color: var(--rust);
+        }
+        & > table {
+            position: absolute;
+            z-index: 6;
+            left: 0;
+            top: 100%;
+            display: block;
+            max-height: 15rem;
+            overflow: auto;
+            margin-top: 0.2rem;
+            border-collapse: collapse;
+            background: var(--card);
+            border: 1px solid var(--line);
+            box-shadow: var(--shadow-big);
+            font: 0.74rem / 1.35 var(--mono);
+        }
+        & th,
+        & td {
+            padding: 0.2rem 0.55rem;
+            border-bottom: 1px solid var(--rule);
+            text-align: right;
+            white-space: nowrap;
+        }
+        & :is(th, td):first-child {
+            text-align: left;
+            font: 400 0.78rem var(--sans);
+        }
+        & thead th {
+            position: sticky;
+            top: 0;
+            background: var(--side);
+            font: 700 0.72rem var(--sans);
+        }
+        & tr[data-state="chosen"] > * {
+            background: var(--sel);
+        }
+        & tbody th small {
+            margin-left: 0.4rem;
+            font: 600 0.62rem var(--sans);
+            color: var(--rust);
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
         }
     }
 
@@ -3156,6 +3723,14 @@ main {
     }
 
     @media (max-width: 1199px) {
+        --plot: 9rem;
+        #charts {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 1.2rem 1.8rem;
+        }
+        #charts > :is(#by-length, #by-year, #by-rating, #by-fandom) {
+            grid-row: auto;
+        }
         #health {
             grid-template-columns: repeat(2, minmax(0, 1fr));
         }
@@ -3182,6 +3757,7 @@ main {
         }
     }
     @media (max-width: 760px) {
+        --plot: 7rem;
         & > header {
             padding: 0.4rem 0.6rem;
         }
@@ -3190,6 +3766,25 @@ main {
         }
         & > header > menu {
             margin-left: auto;
+        }
+        #stats > header {
+            grid-template-columns: minmax(0, 1fr);
+            grid-template-areas: "title" "note" "count" "chips" "go";
+            padding: 0.7rem 0.75rem 0.6rem;
+            #stats-go {
+                flex-wrap: wrap;
+            }
+            #stats-go li:last-child {
+                flex: 1;
+            }
+            #stats-show {
+                width: 100%;
+            }
+        }
+        #charts {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 1.3rem;
+            padding: 0.8rem 0.75rem 1.1rem;
         }
         :is(#health, #device) {
             grid-template-columns: minmax(0, 1fr);

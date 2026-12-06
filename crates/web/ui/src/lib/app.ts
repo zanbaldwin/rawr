@@ -9,7 +9,9 @@ import type { Day } from "./days";
 import type { QueueSession } from "./queue/session";
 import type { Router } from "./route";
 import type { Scan } from "./scan";
-import type { Readable } from "./store";
+import type { ChartLibrary } from "./stats/recount";
+import type { ChartSelection } from "./stats/selection";
+import type { Readable, Store } from "./store";
 import type { Reads } from "./sync/reads";
 import type { Sync } from "./sync/sync";
 import type { Uploads } from "./upload";
@@ -33,6 +35,10 @@ export interface AppContext {
     router: Router;
     session: QueueSession;
     catalogueStore: Readable<Catalogue | null>;
+    /** The choices in the library charts on the Stats page. They last while the app is open. */
+    chartSelection: Store<ChartSelection>;
+    /** The library as the charts count it; `null` until the catalogue is built. */
+    chartLibraryStore: Readable<ChartLibrary | null>;
     /** The reader's own calendar date. */
     todayStore: Readable<Day>;
     api: Api;

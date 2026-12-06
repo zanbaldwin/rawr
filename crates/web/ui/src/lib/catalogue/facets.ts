@@ -82,7 +82,8 @@ function facet(
     };
 }
 
-function csrOf(count: number, valuesAt: (row: number, add: (value: number) => void) => void): Csr {
+/** The values that `valuesAt` adds for each row, as compressed sparse rows. */
+export function csrOf(count: number, valuesAt: (row: number, add: (value: number) => void) => void): Csr {
     const offsets = new Uint32Array(count + 1);
     const values: number[] = [];
     const add = (value: number) => values.push(value);
@@ -109,8 +110,14 @@ const LENGTHS: readonly FacetValue[] = [
     { key: "100k-plus", label: "100k+ words" },
 ];
 
-function lengthBucket(words: number): number {
-    return words < 1_000 ? 0 : words < 10_000 ? 1 : words < 50_000 ? 2 : words < 100_000 ? 3 : 4;
+/** Where each length value starts, in words. The last runs on without an end. */
+export const LENGTH_STARTS: readonly number[] = [0, 1_000, 10_000, 50_000, 100_000];
+
+/** The bin that `value` falls in, of bins that start at `starts`, lowest first. */
+export function binOf(starts: readonly number[], value: number): number {
+    let bin = 0;
+    while (bin + 1 < starts.length && value >= starts[bin + 1]!) bin++;
+    return bin;
 }
 
 const VERSIONS: readonly FacetValue[] = [
@@ -161,7 +168,7 @@ export function buildLibraryFacets(library: Library, addedDays: Int32Array): Lib
             "length",
             "Length",
             LENGTHS,
-            single(count, (row) => lengthBucket(library.words[row]!)),
+            single(count, (row) => binOf(LENGTH_STARTS, library.words[row]!)),
             { range: library.words },
         ),
         rating: facet(

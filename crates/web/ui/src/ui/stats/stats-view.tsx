@@ -13,11 +13,13 @@ import { useStore } from "../use-store";
 import { useTitle } from "../use-title";
 import { Device } from "./device";
 import { HealthSection } from "./health";
+import { LibrarySection } from "./library";
 import { Slip } from "./slip";
 import { TotalsRow } from "./totals";
 import { UploadDialog } from "./upload-dialog";
 
-/** Stats: the totals, the archive's health, this device and its sync, and the way to upload works. */
+/** Stats: the totals, the library charts, the archive's health, this device and its sync, and the way to upload
+ * works. */
 export function StatsView({ catalogue }: { catalogue: Catalogue }) {
     const { router } = useApp();
     const address = useStore(router.routeStore);
@@ -60,6 +62,7 @@ export function StatsView({ catalogue }: { catalogue: Catalogue }) {
                 <StatusLine id="insights-say" line={line} />
             </header>
             <TotalsRow totals={health.totals} storage={storage} />
+            <LibrarySection catalogue={catalogue} report={report} />
             <HealthSection catalogue={catalogue} health={health} />
             <Device report={report} />
             <Slip root={sheet} />

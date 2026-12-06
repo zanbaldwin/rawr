@@ -122,11 +122,17 @@ A layer can import only from the layers below it.
 | `ui/queue/`                        | The queue view: the line-up, the choice and the comparison.                          |
 | `ui/use-fold.ts`                   | A side sheet that folds into a rail: the filters and the line-up.                    |
 | `lib/health/health.ts`             | The archive's health for the Stats page, from the catalogue alone.                   |
+| `lib/stats/charts.ts`              | The bins of the library charts, and the bins of each work, built once per catalogue. |
+| `lib/stats/selection.ts`           | The choices in the library charts, their commands, and the matching catalogue state. |
+| `lib/stats/recount.ts`             | The library's count of each bin, and one pass over the works for each choice.        |
+| `lib/stats/chart-library-store.ts` | The columns and the library's counts as a store, built when first asked for.         |
+| `lib/stats/scale.ts`               | When a chart fits its scale to the works that match.                                 |
+| `lib/stats/treemap.ts`             | The squarified treemap layout of the fandom chart.                                   |
 | `lib/scan.ts`                      | The library scan: starts one, follows it while it runs, asks for a sync.             |
 | `lib/upload.ts`                    | Uploads, two at a time, and a sync when one changed the library.                     |
 | `lib/platform/upload.ts`           | The upload adapter: one XHR per file, for its progress events.                       |
 | `lib/platform/device-storage.ts`   | The browser storage used on this device, and Clear cache and refetch.                |
-| `ui/stats/`                        | The Stats view: totals, Health, the scan, this device, the upload dialog.            |
+| `ui/stats/`                        | The Stats view: totals, library charts, Health, the scan, this device, uploads.      |
 | `ui/status-line.tsx`               | A view's one live region, for what its last command came to.                         |
 
 The read log's writes (`reads.record`, `reads.undo`) and the upload adapter also return an `ApiResult`; nothing in
@@ -135,6 +141,18 @@ the client throws.
 Each bar and row of Health carries the catalogue state that shows its works (`Tally` in `lib/health/health.ts`). Health
 counts hidden works too, so each state shows them. A press writes that state to the address with `catalogueHash`, so
 the catalogue shows the works that the bar counts.
+
+The library charts on the Stats page are linked: each chart counts the works that pass the choices of all the other
+charts (`recount`), so that its own bars still show what another choice would give. The charts leave hidden works
+out, as the catalogue does. `chartLibraryStore` builds the columns once per catalogue, and the library's counts (the
+hatching) once per catalogue and set of hidden works. Do not build them in a component: a drag across the bars
+renders once per frame. The choices are in the `chartSelection` store, not in the address, so they stay when you go
+to the catalogue and come back. They hold length bins, years and facet value keys, which stay correct when the
+catalogue is built again. A command that changes nothing returns the same selection, so nothing renders again.
+"Show these works" writes `selectionState` to the address; a test checks that the catalogue then counts the same
+works as the charts. When the fandoms that are not chosen are fewer and that gives the same works, the address
+leaves them out instead of listing the chosen ones. The count in the head is not a live region; the status line says
+it when a press or a drag ends.
 
 Whether the server answers is `serverState` (`lib/sync/sync.ts`): `reachable`, `checking` (not asked yet on this
 visit, or asking now) or `offline`. Every control that needs the server reads it; none decides on its own.
@@ -151,7 +169,7 @@ latest state in the address, not the state that a deferred render shows.
 | ----------- | --------------------------------------------------------------- |
 | `#/`        | The catalogue. Its query holds the catalogue state.             |
 | `#/queue`   | The queue. Its query keeps the catalogue state.                 |
-| `#/stats`   | Stats: the totals, Health, this device and sync.                |
+| `#/stats`   | Stats: the totals, the library charts, Health, this device.     |
 | `upload=1`  | The upload dialog, over Stats.                                  |
 | `work=<id>` | The entry drawer for one work, over the catalogue or the queue. |
 

@@ -236,14 +236,27 @@ const STOP_WORDS = new Set(["the", "a", "an", "and", "of", "les", "le", "la", "i
  * last telling word, or of a bracketed note. "Good Omens - Neil Gaiman & Terry Pratchett" → "GOOD·PRA". */
 export function callMark(fandom: string): string {
     const note = /\(([^)]*)\)/.exec(fandom)?.[1] ?? "";
-    const [title = fandom, creator = ""] = fandom.replace(/\([^)]*\)/g, " ").split(" - ");
+    const [title = fandom, creator = ""] = withoutNotes(fandom).split(" - ");
     const words = wordsOf(title);
-    const telling = words.filter((word) => hasLetter(word) && !STOP_WORDS.has(word.toLowerCase()));
+    const telling = tellingWords(title);
     const first = telling[0] ?? words.find((word) => !STOP_WORDS.has(word.toLowerCase())) ?? words[0] ?? title;
     const names = creator === "" ? telling.slice(1) : wordsOf(creator).filter(hasLetter);
     const second = names[names.length - 1] ?? wordsOf(note).find(hasLetter);
     const mark = second === undefined ? first.slice(0, 4) : `${first.slice(0, 4)}·${second.slice(0, 3)}`;
     return mark.toUpperCase();
+}
+
+/** A fandom's name without its bracketed notes: "Warrior Nun (TV)" → "Warrior Nun". */
+export function withoutNotes(fandom: string): string {
+    return fandom
+        .replace(/\([^)]*\)/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+}
+
+/** The words that tell a name apart: no stop words, no punctuation, no bare numbers. */
+export function tellingWords(text: string): string[] {
+    return wordsOf(text).filter((word) => hasLetter(word) && !STOP_WORDS.has(word.toLowerCase()));
 }
 
 function wordsOf(text: string): string[] {

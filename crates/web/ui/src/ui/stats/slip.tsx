@@ -1,8 +1,8 @@
 import type { RefObject } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-/** The chart marks that a slip names: bars and rows whose label says what they count. */
-const MARKS = ":is(ol, menu) > li > button[aria-label]";
+/** The chart marks that a slip names: bars, cells and rows whose label says what they count. */
+const MARKS = "figure :is(ol, menu) > li > button[aria-label]";
 
 interface Tip {
     text: string;
@@ -37,17 +37,33 @@ export function Slip({ root }: { root: RefObject<HTMLElement | null> }) {
             if (mark?.matches(":focus-visible")) show(mark);
             else hide();
         };
+        // Enter or Space on a focused mark changes the counts that its label states: read it again once they show.
+        let frame = 0;
+        const pressed = (event: MouseEvent) => {
+            const mark = markOf(event.target);
+            if (!mark?.matches(":focus-visible")) return;
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(() => {
+                if (mark.isConnected && mark.matches(":focus-visible")) show(mark);
+            });
+        };
         element.addEventListener("pointerover", over);
+        // A press changes the counts that the label states, and a drag across the bars moves away from it.
+        element.addEventListener("pointerdown", hide);
         element.addEventListener("pointerout", out);
         element.addEventListener("focusin", focus);
         element.addEventListener("focusout", hide);
+        element.addEventListener("click", pressed);
         element.addEventListener("scroll", hide, { passive: true });
         window.addEventListener("scroll", hide, { passive: true });
         return () => {
             element.removeEventListener("pointerover", over);
+            element.removeEventListener("pointerdown", hide);
             element.removeEventListener("pointerout", out);
             element.removeEventListener("focusin", focus);
             element.removeEventListener("focusout", hide);
+            element.removeEventListener("click", pressed);
+            cancelAnimationFrame(frame);
             element.removeEventListener("scroll", hide);
             window.removeEventListener("scroll", hide);
         };

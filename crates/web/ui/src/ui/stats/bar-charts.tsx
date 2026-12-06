@@ -8,13 +8,13 @@ import { Time } from "../time";
 import type { Jump } from "./health";
 
 /** A label under the bars, at the bar of `column` (from 1). */
-interface Tick {
+export interface Tick {
     column: number;
     text: string;
 }
 
 /** The labels under a row of bars. Decorative: each bar names itself. */
-function Axis({ bins, ticks }: { bins: number; ticks: readonly Tick[] }) {
+export function Axis({ bins, ticks }: { bins: number; ticks: readonly Tick[] }) {
     return (
         <p aria-hidden="true" style={{ "--bins": bins } as CSSProperties}>
             {ticks.map(({ column, text }) => (

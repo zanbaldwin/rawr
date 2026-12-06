@@ -21,6 +21,9 @@ import { createTodayStore } from "./lib/platform/today";
 import { uploadFile } from "./lib/platform/upload";
 import { createSession } from "./lib/queue/session";
 import { createScan } from "./lib/scan";
+import { createChartLibraryStore } from "./lib/stats/chart-library-store";
+import { NO_CHART_SELECTION } from "./lib/stats/selection";
+import { createStore } from "./lib/store";
 import { createReads, followSync } from "./lib/sync/reads";
 import { createSync } from "./lib/sync/sync";
 import { createUploads } from "./lib/upload";
@@ -59,6 +62,8 @@ const app: AppContext = {
     router: createHashRouter(),
     session,
     catalogueStore,
+    chartSelection: createStore(NO_CHART_SELECTION),
+    chartLibraryStore: createChartLibraryStore(catalogueStore, session.sessionStore),
     todayStore,
     api,
     scan: createScan({ api, sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), onChanged: refresh }),

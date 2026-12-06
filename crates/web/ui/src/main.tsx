@@ -1,16 +1,64 @@
+// Wiring only: create the adapters and the core objects once, and give
+// them to the UI.
+
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./App";
-import { reads, sync } from "./data/instance";
-import { attachPwa } from "./lib/platform/pwa";
-import { attachRouter } from "./lib/platform/router";
+import "./assets/app.css";
+import { createApi } from "./lib/api/client";
+import type { AppContext } from "./lib/app";
+import { createCatalogueStore } from "./lib/catalogue/catalogue-store";
+import type { Fetch } from "./lib/fetch";
+import { createCache } from "./lib/platform/indexeddb";
+import { createPwa } from "./lib/platform/pwa";
+import { createHashRouter } from "./lib/platform/router";
+import { createSessionValueStore } from "./lib/platform/session-storage";
+import { summaryHtml } from "./lib/platform/summary-html";
 import { attachSyncTriggers } from "./lib/platform/sync-triggers";
-import { followSync } from "./lib/sync/reads";
-import "./styles.css";
+import { textOf } from "./lib/platform/text-of";
+import { followColourScheme } from "./lib/platform/theme";
+import { createTodayStore } from "./lib/platform/today";
+import { createSession } from "./lib/queue/session";
+import { createReads, followSync } from "./lib/sync/reads";
+import { createSync } from "./lib/sync/sync";
+import { App } from "./ui/app";
+import { AppProvider } from "./ui/app-context";
 
-attachRouter();
+followColourScheme();
+
+const fetchImpl: Fetch = (url, init) => fetch(url, init);
+const now = () => Date.now();
+const cache = createCache();
+const sync = createSync({ fetchImpl, cache, now });
+const reads = createReads({ fetchImpl, cache });
+const todayStore = createTodayStore();
+const session = createSession(createSessionValueStore());
+const catalogueStore = createCatalogueStore({
+    libraryStore: sync.libraryStore,
+    readsStore: reads.readsStore,
+    todayStore,
+    textOf,
+    // After the next paint, so that the page shows before a large library is prepared.
+    defer: (task) => requestAnimationFrame(() => setTimeout(task, 0)),
+});
+catalogueStore.subscribe(() => {
+    const catalogue = catalogueStore.get();
+    if (catalogue) session.retain((id) => catalogue.rows.has(id));
+});
+
+const app: AppContext = {
+    sync,
+    reads,
+    router: createHashRouter(),
+    session,
+    catalogueStore,
+    todayStore,
+    api: createApi(fetchImpl),
+    update: createPwa(sync),
+    summaryHtml,
+    now,
+};
+
 attachSyncTriggers(sync);
-attachPwa(sync);
 followSync(reads, sync.syncStore);
 void reads.boot();
 void sync.boot();
@@ -19,6 +67,8 @@ const root = document.getElementById("root");
 if (!root) throw new Error("missing #root");
 createRoot(root).render(
     <StrictMode>
-        <App />
+        <AppProvider app={app}>
+            <App />
+        </AppProvider>
     </StrictMode>,
 );

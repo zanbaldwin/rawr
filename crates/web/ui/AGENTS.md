@@ -75,17 +75,23 @@ A layer can import only from the layers below it.
    its ETag. `createReads` does the same for the read log. Both are stores (section 4.3).
 2. **Decode** (`lib/library/decode.ts`): the wire payload becomes a `Library`, a struct of typed arrays over all
    works. Multi-value columns are compressed sparse rows (`Csr`). The decoder checks the payload's shape once.
-3. **Catalogue** (`lib/catalogue/`): from the library, the read log and today's date, the catalogue derives what
-   each work's facets, status, read state and cadence estimate are. It builds this once per change of its inputs.
+3. **Catalogue** (`lib/catalogue/`): the build has two steps. `prepareLibrary` derives what depends on the library
+   alone: the search fields and most facets. It is the slow step, about half a second for 6,000 works in the
+   browser. `buildCatalogue` adds what the read log and today's date give: each work's status, read state and
+   cadence estimate, and four facets. The catalogue store (`catalogue-store.ts`) runs the build after the page
+   paints, and again when an input changes. A new read or a new day keeps the prepared library.
 4. **Query** (`lib/catalogue/query.ts`): the catalogue state (search words, facet choices, ranges, sort) gives the
    matching works in order, the count of each facet value, and how many hidden works matched.
-5. **UI**: the results show one page of cards. The entry drawer, the queue and the Stats page read the same
-   catalogue.
+5. **UI** (`ui/`): the results show one page of cards. The entry drawer, the queue and the Stats page read the same
+   catalogue. The query follows the address a step behind (`useDeferredValue`), so a keystroke renders only the
+   search field.
 
 ### 4.3 State
 
 - **Stores.** `createStore` (`lib/store.ts`) holds a value and tells listeners when it changes. The value keeps its
   identity until it changes. `useStore` (`ui/use-store.ts`) reads a store into React with `useSyncExternalStore`.
+- **One context.** `main.tsx` creates every core object and adapter once. The UI gets them as one `AppContext`
+  (`lib/app.ts`) from `useApp()` (`ui/app-context.tsx`).
 - **The address holds the view.** The hash router (`lib/platform/router.ts`) keeps the route in a store. The
   catalogue state (search, filters, sort, page) and the open entry live in the hash query, so back, forward, a
   reload and a bookmark keep them. `lib/catalogue/catalogue-url.ts` converts both ways and tolerates junk: a
@@ -96,17 +102,39 @@ A layer can import only from the layers below it.
 - **Page state on `<body>`.** `useBodyState` sets `data-*` attributes on `<body>` (the view, the folded panes, the
   open entry). The style sheet reads them.
 
-### 4.4 Routes
+### 4.4 Modules
 
-| Hash                  | View                                                          |
-| --------------------- | ------------------------------------------------------------- |
-| `#/`                  | The catalogue. Its query holds the catalogue state.           |
-| `#/queue`             | The queue: the line-up and the comparison.                    |
-| `#/stats`             | Stats: the totals, Health, the device and sync panel, upload. |
-| any, with `work=<id>` | The entry drawer for one work, over the view.                 |
+| Path                               | Contents                                                                             |
+| ---------------------------------- | ------------------------------------------------------------------------------------ |
+| `lib/api/client.ts`                | The typed client for the server's endpoints. Each outcome is an `ApiResult`.         |
+| `lib/fetch.ts`                     | The `Fetch` type that sync, the read log and the client take.                        |
+| `lib/catalogue/catalogue-store.ts` | The catalogue as a store, rebuilt when the library, the read log or the day changes. |
+| `lib/catalogue/work.ts`            | One work as the page shows it, and the slips a card has room for.                    |
+| `lib/catalogue/applied.ts`         | The filters in force, as the slips over the results.                                 |
+| `lib/catalogue/facet-values.ts`    | Which values a facet's group shows, and in what order.                               |
+| `ui/breakpoints.ts`                | The widths where the layout changes. The style sheet repeats them.                   |
+| `ui/catalogue/`                    | The filters, the quick views, the cards, the landing view and the pager.             |
+| `ui/entry/`                        | The entry drawer.                                                                    |
 
-Old addresses still work: `#/works/<id>` opens that entry over the catalogue, and `#/upload` and `#/about` open
-Stats.
+The read log's writes (`reads.record`, `reads.undo`) also return an `ApiResult`; nothing in the client throws.
+
+Commands in the UI are functional updates (`Update` in `ui/catalogue/use-catalogue-state.ts`). They change the
+latest state in the address, not the state that a deferred render shows.
+
+### 4.5 Routes
+
+| Hash                  | View                                                |
+| --------------------- | --------------------------------------------------- |
+| `#/`                  | The catalogue. Its query holds the catalogue state. |
+| `#/stats`             | Stats (the old screen).                             |
+| `#/upload`            | Upload (the old screen).                            |
+| `#/about`             | About (the old screen).                             |
+| any, with `work=<id>` | The entry drawer for one work, over the view.       |
+
+The old address `#/works/<id>` opens that entry over the catalogue.
+
+Planned in later steps: `#/queue` (the line-up and the comparison), and one Stats view that holds Health, the device
+and sync panel and upload. `#/upload` and `#/about` then open Stats.
 
 ## 5. Markup and style
 

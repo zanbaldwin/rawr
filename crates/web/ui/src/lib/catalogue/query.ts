@@ -22,6 +22,44 @@ export type PageSize = (typeof PAGE_SIZES)[number];
 /** Words, or days. The lower end is included, the upper end is not. */
 export type Range = { from: number; to?: number } | { from?: number; to: number };
 
+/** A range from its two ends, `null` for an open end; `null` when both are open. */
+export function rangeOf(from: number | null, to: number | null): Range | null {
+    if (from !== null) return to !== null ? { from, to } : { from };
+    return to !== null ? { to } : null;
+}
+
+interface Separators {
+    group: string;
+    decimal: string;
+}
+
+const SEPARATORS = new Map<string, Separators>();
+
+function separatorsOf(locale: string | undefined): Separators {
+    const key = locale ?? "";
+    const known = SEPARATORS.get(key);
+    if (known) return known;
+    const parts = new Intl.NumberFormat(locale).formatToParts(12_345.6);
+    const separators = {
+        group: parts.find((part) => part.type === "group")?.value ?? ",",
+        decimal: parts.find((part) => part.type === "decimal")?.value ?? ".",
+    };
+    SEPARATORS.set(key, separators);
+    return separators;
+}
+
+/** A word count as a person types it, in the locale's own grouping: "20000", "20,000", "20 000" or "20k" in English;
+ * "20.000" or "1,5k" in German. */
+export function parseWordCount(text: string, locale?: string): number | null {
+    const { group, decimal } = separatorsOf(locale);
+    const compact = text.replace(/\s/g, "").split(group).join("").split(decimal).join(".").toLowerCase();
+    const thousands = compact.endsWith("k");
+    const digits = thousands ? compact.slice(0, -1) : compact;
+    const value = Number(digits);
+    if (digits === "" || !Number.isFinite(value) || value < 0) return null;
+    return Math.round(thousands ? value * 1_000 : value);
+}
+
 export interface CatalogueState {
     text: string;
     /** Per facet: value key → choice. A facet with no choice has no entry. */
@@ -53,6 +91,12 @@ function without<K extends string, V>(record: Readonly<Partial<Record<K, V>>>, k
     return copy;
 }
 
+/** New search words go back to page 1. Starting a search sorts by best match. */
+export function setText(state: CatalogueState, text: string): CatalogueState {
+    const starting = searchTerms(state.text).length === 0 && searchTerms(text).length > 0;
+    return { ...state, text, page: 1, sort: starting ? "best" : state.sort };
+}
+
 /** Each change of the filters goes back to page 1. */
 export function setChoice(state: CatalogueState, key: FacetKey, value: string, choice: Choice | null): CatalogueState {
     const next = new Map(state.choices[key]);
@@ -60,6 +104,13 @@ export function setChoice(state: CatalogueState, key: FacetKey, value: string, c
     else next.set(value, choice);
     const choices = next.size > 0 ? { ...state.choices, [key]: next } : without(state.choices, key);
     return { ...state, choices, page: 1 };
+}
+
+/** A press on a value: one press includes it, one more lets it go. With `leaveOut`, the same for leaving it out. */
+export function pressValue(state: CatalogueState, key: FacetKey, value: string, leaveOut: boolean): CatalogueState {
+    const current = state.choices[key]?.get(value);
+    const next = leaveOut ? (current === "exclude" ? null : "exclude") : current ? null : "include";
+    return setChoice(state, key, value, next);
 }
 
 export function setRange(state: CatalogueState, key: RangeFacetKey, range: Range | null): CatalogueState {
@@ -75,6 +126,20 @@ export function clearFacet(state: CatalogueState, key: FacetKey): CatalogueState
 
 export function clearFilters(state: CatalogueState): CatalogueState {
     return { ...state, choices: {}, ranges: {}, page: 1 };
+}
+
+/** Drops the search words and every filter, and goes back to the landing view. */
+export function clearAll(state: CatalogueState): CatalogueState {
+    return { ...clearFilters(state), text: "", browseAll: false };
+}
+
+/** The choices and the range of one facet. */
+export function filterCount(state: CatalogueState, key: FacetKey): number {
+    return (state.choices[key]?.size ?? 0) + (key in state.ranges ? 1 : 0);
+}
+
+export function totalFilterCount(state: CatalogueState): number {
+    return FACET_KEYS.reduce((total, key) => total + filterCount(state, key), 0);
 }
 
 function hasFilters(state: CatalogueState): boolean {
@@ -236,6 +301,19 @@ export function runQuery(catalogue: Catalogue, state: CatalogueState, hidden: Ui
     const page = Math.min(Math.max(1, state.page), pages);
     const pageRows = rows.subarray((page - 1) * state.pageSize, page * state.pageSize);
     return { terms, rows, page, pages, pageRows, counts, hiddenMatched };
+}
+
+/** How many works match, with no order and no facet counts. */
+export function countMatches(catalogue: Catalogue, state: CatalogueState, hidden: Uint8Array): number {
+    const scores = scoresFor(catalogue.search, searchTerms(state.text));
+    const filters = filtersOf(catalogue, state);
+    let found = 0;
+    for (let row = 0; row < catalogue.library.count; row++) {
+        if (scores !== null && scores[row] === 0) continue;
+        if (hidden[row] === 1 && !state.showHidden) continue;
+        if (filters.every((filter) => passes(filter, row))) found++;
+    }
+    return found;
 }
 
 export interface WaysOut {

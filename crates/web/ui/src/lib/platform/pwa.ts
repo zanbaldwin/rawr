@@ -2,28 +2,39 @@
 // exists. Switching to vite-plugin-pwa later means rewriting this file
 // and the emit plugin, nothing more.
 
+import type { AppUpdate } from "../app";
 import { createStore } from "../store";
 import type { Sync } from "../sync/sync";
 
-export const updateStore = createStore<{ waiting: ServiceWorker | null }>({ waiting: null });
-
-let reloading = false;
-
-export function attachPwa(sync: Sync): void {
-    if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
+export function createPwa(sync: Sync): AppUpdate {
+    const readyStore = createStore(false);
+    let waiting: ServiceWorker | null = null;
+    let reloading = false;
+    const offer = (worker: ServiceWorker | null) => {
+        waiting = worker;
+        readyStore.set(worker !== null);
+    };
+    const update: AppUpdate = {
+        readyStore,
+        apply() {
+            waiting?.postMessage({ type: "SKIP_WAITING" });
+            offer(null);
+        },
+    };
+    if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return update;
 
     void navigator.serviceWorker
         .register("/sw.js", { scope: "/", updateViaCache: "none" })
         .then((registration) => {
             // An update that landed on a previous visit.
-            if (registration.waiting) updateStore.set({ waiting: registration.waiting });
+            if (registration.waiting) offer(registration.waiting);
             registration.addEventListener("updatefound", () => {
                 const installing = registration.installing;
                 if (!installing) return;
                 installing.addEventListener("statechange", () => {
                     // installed + an active controller = a NEW version waiting.
                     if (installing.state === "installed" && navigator.serviceWorker.controller) {
-                        updateStore.set({ waiting: registration.waiting });
+                        offer(registration.waiting);
                     }
                 });
             });
@@ -43,11 +54,7 @@ export function attachPwa(sync: Sync): void {
     });
 
     attachPersistence(sync);
-}
-
-export function applyUpdate(): void {
-    updateStore.get().waiting?.postMessage({ type: "SKIP_WAITING" });
-    updateStore.set({ waiting: null });
+    return update;
 }
 
 /** Ask for eviction protection once the first sync lands. WebKit's

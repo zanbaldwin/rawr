@@ -18,12 +18,10 @@
         "@babel/core": "^8.1.4",
         "@biomejs/biome": "^2.6.9",
         "@rolldown/plugin-babel": "^0.3.2",
-        "@tailwindcss/vite": "^4.3.5",
         "@types/react": "^19.0.0",
         "@types/react-dom": "^19.0.0",
         "@vitejs/plugin-react": "^6.0.0",
         "babel-plugin-react-compiler": "^1.0.0",
-        "tailwindcss": "^4.3.5",
         "typescript": "^7.0.2",
         "vite": "^8.0.0",
         "vitest": "^5.1.2"

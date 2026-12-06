@@ -114,10 +114,5 @@
                 }
             }
         }
-    ],
-    "css": {
-        "parser": {
-            "tailwindDirectives": true
-        }
-    }
+    ]
 }

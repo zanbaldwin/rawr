@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import babel from "@rolldown/plugin-babel";
-import tailwindcss from "@tailwindcss/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
 import { defineConfig } from "vite";
@@ -35,7 +34,10 @@ export default defineConfig({
     // anywhere (rollup resolves relative inputs against the CWD, not root).
     root: import.meta.dirname,
     base: "/",
-    plugins: [react(), babel({ presets: [reactCompilerPreset()] }), tailwindcss(), emitServiceWorker()],
+    plugins: [react(), babel({ presets: [reactCompilerPreset()] }), emitServiceWorker()],
+    resolve: {
+        alias: { "@rawr/theme": join(import.meta.dirname, "../theme") },
+    },
     build: {
         outDir: "dist",
         // Load-bearing: rust-embed bakes the whole tree into the release

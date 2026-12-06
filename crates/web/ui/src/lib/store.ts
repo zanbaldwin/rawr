@@ -9,6 +9,9 @@ export interface Store<T> {
     subscribe: (listener: () => void) => () => void;
 }
 
+/** The read side of a store, for a value that only its owner changes. */
+export type Readable<T> = Pick<Store<T>, "get" | "subscribe">;
+
 export function createStore<T>(initial: T): Store<T> {
     let value = initial;
     const listeners = new Set<() => void>();

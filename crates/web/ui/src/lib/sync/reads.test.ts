@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createStore } from "../store";
 import { createMemoryCache } from "./cache";
 import type { ReadsDeps } from "./reads";
-import { createReads, followSync, READS_SCHEMA, summarise } from "./reads";
+import { createReads, followSync, READS_SCHEMA, readsOfWork, summarise } from "./reads";
 import type { SyncState } from "./sync";
 
 const LOG: ReadLogDto = {
@@ -131,7 +131,10 @@ describe("read log", () => {
         const h = harness([{ status: 200, etag: '"r1"', body: LOG }, { status: 201 }]);
         const reads = createReads(h.deps);
         await reads.revalidate();
-        await reads.record({ work_id: 8, date: "1970-04-11", chapter_update: true });
+        expect(await reads.record({ work_id: 8, date: "1970-04-11", chapter_update: true })).toEqual({
+            kind: "ok",
+            value: null,
+        });
         expect(h.requests[1]).toEqual({
             method: "POST",
             body: JSON.stringify({ work_id: 8, date: "1970-04-11", chapter_update: true }),
@@ -146,16 +149,27 @@ describe("read log", () => {
         expect(reads.readsStore.get().byWork.get(9)).toEqual({ full: 1, updates: 0, last: 1 });
     });
 
-    it("a failed record throws the server message and changes nothing", async () => {
+    it("a failed record gives the server message and changes nothing", async () => {
         const h = harness([
             { status: 200, etag: '"r1"', body: LOG },
             { status: 500, body: { message: "the read log could not be loaded or saved" } },
         ]);
         const reads = createReads(h.deps);
         await reads.revalidate();
-        await expect(reads.record({ work_id: 8, date: "1970-01-02", chapter_update: false })).rejects.toThrow(
-            "could not be loaded",
-        );
+        expect(await reads.record({ work_id: 8, date: "1970-01-02", chapter_update: false })).toEqual({
+            kind: "error",
+            message: "the read log could not be loaded or saved",
+        });
+        expect(reads.readsStore.get().log).toEqual(LOG);
+    });
+
+    it("a record with no server answering says so and changes nothing", async () => {
+        const h = harness([{ status: 200, etag: '"r1"', body: LOG }, new TypeError("Failed to fetch")]);
+        const reads = createReads(h.deps);
+        await reads.revalidate();
+        expect(await reads.record({ work_id: 8, date: "1970-01-02", chapter_update: false })).toEqual({
+            kind: "offline",
+        });
         expect(reads.readsStore.get().log).toEqual(LOG);
     });
 
@@ -164,12 +178,26 @@ describe("read log", () => {
         const reads = createReads(h.deps);
         await reads.revalidate();
         // LOG has work 7 updates on days 120 and 110; undo the one on day 110.
-        await reads.undo({ work_id: 7, date: "1970-04-21", chapter_update: true });
+        expect(await reads.undo({ work_id: 7, date: "1970-04-21", chapter_update: true })).toEqual({
+            kind: "ok",
+            value: null,
+        });
         expect(h.requests[1]?.method).toBe("DELETE");
         expect(reads.readsStore.get().log).toEqual({
             work_id: [7, 7, 8],
             date: [100, 120, 50],
             chapter_update: [0, 1, 0],
         });
+    });
+});
+
+describe("readsOfWork", () => {
+    it("lists one work's reads, oldest first", () => {
+        const log: ReadLogDto = { work_id: [7, 8, 7], date: [20_010, 20_000, 20_005], chapter_update: [1, 0, 0] };
+        expect(readsOfWork(log, 7)).toEqual([
+            { day: 20_005, chapterUpdate: false },
+            { day: 20_010, chapterUpdate: true },
+        ]);
+        expect(readsOfWork(null, 7)).toEqual([]);
     });
 });

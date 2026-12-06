@@ -3,10 +3,11 @@
 // parse, or names a facet or value the library does not have, is dropped.
 
 import { dayToIso, parseDay } from "../days";
+import { routeToHash } from "../route";
 import type { Facet, FacetKey, RangeFacetKey, RangeKind } from "./facets";
 import { FACET_KEYS, RANGE_KINDS } from "./facets";
 import type { CatalogueState, Range } from "./query";
-import { DEFAULT_STATE, PAGE_SIZES, SORTS, setChoice } from "./query";
+import { DEFAULT_STATE, PAGE_SIZES, rangeOf, SORTS, setChoice } from "./query";
 
 const RANGE_KEYS = Object.keys(RANGE_KINDS) as RangeFacetKey[];
 
@@ -52,10 +53,7 @@ function parseRange(kind: RangeKind, text: string | null): Range | null {
     if (text === null) return null;
     const split = text.indexOf("..");
     if (split < 0) return null;
-    const from = parseEnd(kind, text.slice(0, split));
-    const to = parseEnd(kind, text.slice(split + 2));
-    if (from !== null) return to !== null ? { from, to } : { from };
-    return to !== null ? { to } : null;
+    return rangeOf(parseEnd(kind, text.slice(0, split)), parseEnd(kind, text.slice(split + 2)));
 }
 
 /** `facets`: the catalogue's, which say which value keys exist. */
@@ -86,4 +84,17 @@ export function stateFromParams(params: URLSearchParams, facets: Readonly<Record
         browseAll: params.get("all") === "1",
         showHidden: params.get("hidden") === "1",
     };
+}
+
+/** The open entry: the work ID in `work=<id>`, or `null`. */
+export function workFromParams(params: URLSearchParams): number | null {
+    const id = Number(params.get("work"));
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+/** The catalogue's address for a state and its open entry. */
+export function catalogueHash(state: CatalogueState, work: number | null): string {
+    const params = stateToParams(state);
+    if (work !== null) params.set("work", String(work));
+    return routeToHash({ name: "catalogue" }, params);
 }

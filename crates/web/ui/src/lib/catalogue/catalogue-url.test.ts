@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isoToDays } from "../days";
-import { stateFromParams, stateToParams } from "./catalogue-url";
+import { parseHash } from "../route";
+import { catalogueHash, stateFromParams, stateToParams, workFromParams } from "./catalogue-url";
 import { catalogueWith } from "./fixture";
 import type { CatalogueState } from "./query";
 import { DEFAULT_STATE, setChoice, setRange } from "./query";
@@ -49,5 +50,20 @@ describe("catalogue URL", () => {
         expect(parse("page=2.5").page).toBe(1);
         expect(parse("page=abc").page).toBe(1);
         expect(parse("q=coffee&page=2").page).toBe(2);
+    });
+
+    it("carries the open entry beside the state", () => {
+        const state = setChoice({ ...DEFAULT_STATE, text: "tea" }, "fandom", "Fandom One", "include");
+        const { route, params } = parseHash(catalogueHash(state, 900_000_001));
+        expect(route).toEqual({ name: "catalogue" });
+        expect(workFromParams(params)).toBe(900_000_001);
+        expect(stateFromParams(params, facets)).toEqual(state);
+        expect(catalogueHash(DEFAULT_STATE, null)).toBe("#/");
+    });
+
+    it("drops a junk entry", () => {
+        for (const junk of ["work=", "work=abc", "work=-4", "work=1.5", ""]) {
+            expect(workFromParams(new URLSearchParams(junk))).toBeNull();
+        }
     });
 });

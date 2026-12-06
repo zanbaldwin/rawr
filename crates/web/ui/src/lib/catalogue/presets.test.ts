@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { catalogueWith } from "./fixture";
-import { PRESETS, presetOn, togglePreset } from "./presets";
+import { markRows } from "./catalogue";
+import { catalogueWith, TODAY } from "./fixture";
+import { PRESETS, presetCount, presetOn, togglePreset } from "./presets";
 import { DEFAULT_STATE, setChoice, setRange } from "./query";
 
 const STALE = PRESETS.find((preset) => preset.key === "stale")!;
@@ -36,5 +37,15 @@ describe("presets", () => {
         const off = togglePreset(state, LONG);
         expect(off.choices).toEqual({ fandom: new Map([["Fandom Two", "include"]]) });
         expect(off.sort).toBe(DEFAULT_STATE.sort);
+    });
+
+    it("count the works each one shows on its own, without the hidden ones", () => {
+        const catalogue = catalogueWith([
+            { complete: false, updated: TODAY - 800 },
+            { complete: false, updated: TODAY - 900 },
+            { complete: false, updated: TODAY - 1 },
+        ]);
+        expect(presetCount(catalogue, STALE, new Uint8Array(3))).toBe(2);
+        expect(presetCount(catalogue, STALE, markRows(catalogue, [catalogue.library.id[1]!]))).toBe(1);
     });
 });

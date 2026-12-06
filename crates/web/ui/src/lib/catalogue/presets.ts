@@ -1,9 +1,10 @@
 // The quick views: each includes a few facet values and sets a sort.
 // Their names and notes are UI text and live with the UI.
 
+import type { Catalogue } from "./catalogue";
 import type { FacetKey } from "./facets";
 import type { CatalogueState, Sort } from "./query";
-import { clearFilters, DEFAULT_STATE, setChoice } from "./query";
+import { clearFilters, countMatches, DEFAULT_STATE, setChoice } from "./query";
 
 export interface Preset {
     key: "unread-long" | "stale" | "likely" | "recent" | "notice";
@@ -45,4 +46,9 @@ export function togglePreset(state: CatalogueState, preset: Preset): CatalogueSt
         clearFilters(state),
     );
     return { ...on, sort: preset.sort };
+}
+
+/** The works a preset shows on its own, with no search words and no hidden work. */
+export function presetCount(catalogue: Catalogue, preset: Preset, hidden: Uint8Array): number {
+    return countMatches(catalogue, togglePreset(DEFAULT_STATE, preset), hidden);
 }

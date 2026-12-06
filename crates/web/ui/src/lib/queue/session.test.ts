@@ -48,6 +48,18 @@ describe("queue session", () => {
         expect(session.sessionStore.get().hidden).toEqual([]);
     });
 
+    it("puts a hidden work back in its place, chosen again, on undo", () => {
+        const session = createSession(memoryStore());
+        for (const id of [1, 2, 3]) session.consider(id);
+        session.choose(2);
+        const hidden = session.hide(2);
+        session.consider(4);
+        session.restore(hidden);
+        expect(session.sessionStore.get()).toEqual({ queue: [1, 2, 3, 4], hidden: [], chosen: 2 });
+        session.restore(session.hide(9));
+        expect(session.sessionStore.get()).toEqual({ queue: [1, 2, 3, 4], hidden: [], chosen: 2 });
+    });
+
     it("moves a candidate to a position, kept within the queue", () => {
         const session = createSession(memoryStore());
         for (const id of [1, 2, 3, 4]) session.consider(id);

@@ -1,13 +1,43 @@
-// Display formatting. Intl only — no date/number dependencies.
+// Display formatting. Intl only — no date/number dependencies. A `Day` is
+// a UTC midnight, so every date format uses the UTC time zone.
 
+import type { AuthorEntry } from "@rawr/types/AuthorEntry";
 import type { CodeLabel } from "@rawr/types/CodeLabel";
+import type { ExportResponse } from "@rawr/types/ExportResponse";
+import type { ApiFailure, ApiResult } from "./api/client";
+import type { Cadence } from "./catalogue/cadence";
+import type { RangeKind } from "./catalogue/facets";
+import type { Range } from "./catalogue/query";
+import type { Day } from "./days";
+import { assertNever } from "./result";
 
+const DAY_MS = 86_400_000;
 const NUMBER = new Intl.NumberFormat();
-const DATE = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric" });
+const DATE = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+const LONG_DATE = new Intl.DateTimeFormat(undefined, {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+});
+const DATE_IN_YEAR = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+const MONTH = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", timeZone: "UTC" });
+const LONG_MONTH = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "long", timeZone: "UTC" });
+/** In the reader's own time zone, for a moment rather than a calendar day. */
+const MOMENT = new Intl.DateTimeFormat(undefined, { dateStyle: "long", timeStyle: "short" });
 const RELATIVE = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+
+function dateOf(day: Day): Date {
+    return new Date(day * DAY_MS);
+}
 
 export function formatNumber(value: number): string {
     return NUMBER.format(value);
+}
+
+/** "1 work", "2,400 works". */
+export function plural(count: number, one: string, many = `${one}s`): string {
+    return `${formatNumber(count)} ${count === 1 ? one : many}`;
 }
 
 /** Word counts read best short: 1.2k, 458k, 1.1M. */
@@ -26,13 +56,105 @@ export function formatBytes(bytes: number): string {
 }
 
 /** `3/10`, `3/?`, `1/1`. */
-export function formatChapters(written: number, total: number): string {
-    return `${written}/${total < 0 ? "?" : total}`;
+export function formatChapters(written: number, total: number | null): string {
+    return `${formatNumber(written)}/${total === null ? "?" : formatNumber(total)}`;
 }
 
-/** Days-since-epoch → local date string. */
-export function formatDay(days: number): string {
-    return DATE.format(new Date(days * 86_400_000));
+export function formatDay(day: Day): string {
+    return DATE.format(dateOf(day));
+}
+
+export function formatLongDay(day: Day): string {
+    return LONG_DATE.format(dateOf(day));
+}
+
+/** The date without its year when it falls in the same year as today. */
+function formatNearDay(day: Day, today: Day): string {
+    const sameYear = dateOf(day).getUTCFullYear() === dateOf(today).getUTCFullYear();
+    return (sameYear ? DATE_IN_YEAR : DATE).format(dateOf(day));
+}
+
+export function formatMonth(day: Day): string {
+    return MONTH.format(dateOf(day));
+}
+
+export function formatYear(day: Day): string {
+    return String(dateOf(day).getUTCFullYear());
+}
+
+/** Unix seconds → the reader's own date and time. */
+export function formatMoment(unixSeconds: number): string {
+    return MOMENT.format(new Date(unixSeconds * 1000));
+}
+
+/** "today", "12 days ago", "3 months ago", "2 years ago". */
+export function formatDaysAgo(day: Day, today: Day): string {
+    const days = today - day;
+    if (days < 1) return "today";
+    if (days < 45) return `${plural(days, "day")} ago`;
+    if (days < 365) return `${plural(Math.round(days / 30.4), "month")} ago`;
+    return `${plural(Math.floor(days / 365.25), "year")} ago`;
+}
+
+const WORDS_A_MINUTE = 250;
+
+/** At 250 words a minute: "about 12 min", "about 3 h 20 min", "about 41 h". */
+export function formatReadingTime(words: number): string {
+    const minutes = Math.max(1, Math.round(words / WORDS_A_MINUTE));
+    if (minutes < 60) return `about ${minutes} min`;
+    if (minutes < 600) {
+        const rounded = Math.round(minutes / 10) * 10;
+        const rest = rounded % 60;
+        return `about ${Math.floor(rounded / 60)} h${rest ? ` ${rest} min` : ""}`;
+    }
+    return `about ${Math.round(minutes / 60)} h`;
+}
+
+/** An average gap between chapters: "every day or so", "every ~3 days"; without the tilde when not `approximate`. */
+export function formatGap(gap: number, approximate = true): string {
+    const about = approximate ? "~" : "";
+    if (gap < 1.5) return "every day or so";
+    if (gap < 10) return `every ${about}${plural(Math.round(gap), "day")}`;
+    if (gap < 60) return `every ${about}${plural(Math.round(gap / 7), "week")}`;
+    return `every ${about}${plural(Math.round(gap / 30.4), "month")}`;
+}
+
+/** A card's estimate: "every ~2 weeks · due 14 Mar", or how many chapters it is overdue. */
+export function describeCadence(cadence: Cadence, today: Day): string {
+    const when =
+        cadence.overdue > 1 ? `${cadence.overdue} chapters overdue` : `due ${formatNearDay(cadence.due, today)}`;
+    return `${formatGap(cadence.gap)} · ${when}`;
+}
+
+function isFirstOfYear(day: Day): boolean {
+    return dateOf(day).getUTCMonth() === 0 && dateOf(day).getUTCDate() === 1;
+}
+
+/** A range as a slip says it: "2,000 to under 20,000 words", "2015 to 2017", "March 2024", "from 3 Jan 2024". */
+export function formatRange(kind: RangeKind, range: Range): string {
+    const { from, to } = range;
+    switch (kind) {
+        case "words":
+            if (from !== undefined && to !== undefined) {
+                return `${formatNumber(from)} to under ${formatNumber(to)} words`;
+            }
+            return from !== undefined ? `at least ${formatNumber(from)} words` : `under ${formatNumber(to!)} words`;
+        case "days": {
+            if (from === undefined) return `before ${formatDay(to!)}`;
+            if (to === undefined) return `from ${formatDay(from)}`;
+            if (isFirstOfYear(from) && isFirstOfYear(to)) {
+                const first = dateOf(from).getUTCFullYear();
+                const last = dateOf(to).getUTCFullYear() - 1;
+                return first === last ? String(first) : `${first} to ${last}`;
+            }
+            const start = dateOf(from);
+            const nextMonth = Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1) / DAY_MS;
+            if (start.getUTCDate() === 1 && to === nextMonth) return LONG_MONTH.format(start);
+            return `${formatDay(from)} to ${formatDay(to - 1)}`;
+        }
+        default:
+            return assertNever(kind);
+    }
 }
 
 /** Unix seconds → "3 hours ago" / "yesterday". */
@@ -45,10 +167,20 @@ export function formatAge(unixSeconds: number, nowMs: number): string {
     return RELATIVE.format(Math.trunc(seconds / 86_400), "day");
 }
 
+/** "pseud (username)", or the username alone. */
+export function authorName(author: AuthorEntry): string {
+    return author.p ? `${author.p} (${author.u})` : author.u;
+}
+
 /** "Good Omens - Neil Gaiman & Terry Pratchett" → "Good Omens". */
 export function shortFandom(name: string): string {
     const end = name.indexOf(" - ");
     return end < 0 ? name : name.slice(0, end);
+}
+
+/** Each fandom short, once: two fandoms can share a short name. */
+export function shortFandoms(names: readonly string[]): string[] {
+    return [...new Set(names.map(shortFandom))];
 }
 
 const RATING_WORDS = new Map([
@@ -62,4 +194,62 @@ const RATING_WORDS = new Map([
 /** A rating in one short word; the index's own label for any other code. */
 export function ratingWord(rating: CodeLabel): string {
     return RATING_WORDS.get(rating.short) ?? rating.label;
+}
+
+const WARNING_WORDS = new Map([
+    ["chose-not-to-warn", "CNTW"],
+    ["violence", "Graphic violence"],
+    ["death", "Major character death"],
+    ["underage", "Underage"],
+    ["noncon", "Non-con"],
+]);
+
+/** A warning as a card's slip says it; the index's own label for any other code. */
+export function warningWord(warning: CodeLabel): string {
+    return WARNING_WORDS.get(warning.short) ?? warning.label;
+}
+
+const STOP_WORDS = new Set(["the", "a", "an", "and", "of", "les", "le", "la", "in"]);
+
+/** A drawer's call mark: four letters of the first telling word, then three of the creator's name, of the title's
+ * last telling word, or of a bracketed note. "Good Omens - Neil Gaiman & Terry Pratchett" → "GOOD·PRA". */
+export function callMark(fandom: string): string {
+    const note = /\(([^)]*)\)/.exec(fandom)?.[1] ?? "";
+    const [title = fandom, creator = ""] = fandom.replace(/\([^)]*\)/g, " ").split(" - ");
+    const words = wordsOf(title);
+    const telling = words.filter((word) => hasLetter(word) && !STOP_WORDS.has(word.toLowerCase()));
+    const first = telling[0] ?? words.find((word) => !STOP_WORDS.has(word.toLowerCase())) ?? words[0] ?? title;
+    const names = creator === "" ? telling.slice(1) : wordsOf(creator).filter(hasLetter);
+    const second = names[names.length - 1] ?? wordsOf(note).find(hasLetter);
+    const mark = second === undefined ? first.slice(0, 4) : `${first.slice(0, 4)}·${second.slice(0, 3)}`;
+    return mark.toUpperCase();
+}
+
+function wordsOf(text: string): string[] {
+    return text
+        .split(/[\s&:/]+/)
+        .map((part) => part.replace(/[^\p{L}\p{N}]/gu, ""))
+        .filter((part) => part !== "");
+}
+
+function hasLetter(word: string): boolean {
+    return /\p{L}/u.test(word);
+}
+
+/** Why a request to the server did not succeed. */
+export function describeFailure(failure: ApiFailure): string {
+    switch (failure.kind) {
+        case "error":
+            return failure.message;
+        case "offline":
+            return "the library server isn’t answering";
+        default:
+            return assertNever(failure);
+    }
+}
+
+export function describeExport(result: ApiResult<ExportResponse>): string {
+    if (result.kind !== "ok") return `Couldn’t export: ${describeFailure(result)}.`;
+    const { dry_run, target, path } = result.value;
+    return dry_run ? `Dry run: would export to ${target}: ${path}` : `Exported to ${target}: ${path}`;
 }

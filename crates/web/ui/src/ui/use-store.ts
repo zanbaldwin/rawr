@@ -1,8 +1,7 @@
 import { useSyncExternalStore } from "react";
-import type { Store } from "../lib/store";
+import type { Readable } from "../lib/store";
 
-/** The sanctioned tear-free bridge from module-level stores into React
- * (the engine starts before createRoot and must survive StrictMode). */
-export function useStore<T>(store: Store<T>): T {
+/** Reads a store into React, tear-free. */
+export function useStore<T>(store: Readable<T>): T {
     return useSyncExternalStore(store.subscribe, store.get);
 }

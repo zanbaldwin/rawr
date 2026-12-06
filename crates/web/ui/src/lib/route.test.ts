@@ -1,46 +1,44 @@
 import { describe, expect, it } from "vitest";
-import { parseHash, routeToHash } from "./route";
+import { parseHash, redirectOf, routeToHash } from "./route";
 
 describe("parseHash", () => {
-    it("parses the core routes", () => {
-        expect(parseHash("").route).toEqual({ name: "list" });
-        expect(parseHash("#/").route).toEqual({ name: "list" });
-        expect(parseHash("#/works/12345").route).toEqual({ name: "work", id: 12345 });
+    it("parses the routes", () => {
+        expect(parseHash("").route).toEqual({ name: "catalogue" });
+        expect(parseHash("#/").route).toEqual({ name: "catalogue" });
         expect(parseHash("#/upload").route).toEqual({ name: "upload" });
         expect(parseHash("#/stats").route).toEqual({ name: "stats" });
         expect(parseHash("#/about").route).toEqual({ name: "about" });
     });
 
-    it("keeps filter params attached to the list route", () => {
-        const state = parseHash("#/?q=coffee&fandom=Naruto&lang=en&complete=1&sort=words");
-        expect(state.route).toEqual({ name: "list" });
+    it("keeps the query attached to the catalogue route", () => {
+        const state = parseHash("#/?q=coffee&inc=fandom:Naruto&work=900000001");
+        expect(state.route).toEqual({ name: "catalogue" });
         expect(state.params.get("q")).toBe("coffee");
-        expect(state.params.get("fandom")).toBe("Naruto");
-        expect(state.params.get("sort")).toBe("words");
+        expect(state.params.get("work")).toBe("900000001");
     });
 
     it("never throws on junk", () => {
-        for (const junk of [
-            "#/works/",
-            "#/works/abc",
-            "#/works/-3",
-            "#/works/1/2",
-            "#/nope",
-            "#/upload/extra",
-            "#/%%%",
-        ]) {
+        for (const junk of ["#/works/12", "#/nope", "#/upload/extra", "#/%%%", "#/constructor", "#/__proto__"]) {
             expect(parseHash(junk).route.name).toBe("notfound");
         }
-        // Junk QUERY is preserved but harmless.
-        expect(parseHash("#/?lang=zzz&sort=&complete=maybe").route.name).toBe("list");
     });
 
     it("round-trips route → hash → route", () => {
         const params = new URLSearchParams({ q: "tea", sort: "title" });
-        const hash = routeToHash({ name: "list" }, params);
-        const back = parseHash(hash);
-        expect(back.route).toEqual({ name: "list" });
+        const back = parseHash(routeToHash({ name: "catalogue" }, params));
+        expect(back.route).toEqual({ name: "catalogue" });
         expect(back.params.get("q")).toBe("tea");
-        expect(parseHash(routeToHash({ name: "work", id: 77 })).route).toEqual({ name: "work", id: 77 });
+    });
+});
+
+describe("redirectOf", () => {
+    it("sends an old work link to its entry over the catalogue", () => {
+        expect(redirectOf("#/works/12345")).toBe("#/?work=12345");
+    });
+
+    it("leaves every other address alone", () => {
+        for (const hash of ["#/", "#/stats", "#/works/", "#/works/abc", "#/works/-3", "#/works/1/2", "#/?work=5"]) {
+            expect(redirectOf(hash)).toBeNull();
+        }
     });
 });

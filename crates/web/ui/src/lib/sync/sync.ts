@@ -7,6 +7,7 @@
 // `online`, `error` and age are attributes of ready, not separate states.
 
 import type { LibraryIndex } from "@rawr/types/LibraryIndex";
+import type { Fetch } from "../fetch";
 import { decode, SCHEMA } from "../library/decode";
 import type { Library } from "../library/library";
 import type { Store } from "../store";
@@ -38,9 +39,6 @@ const INITIAL: SyncState = {
     total: null,
     error: null,
 };
-
-/** The part of `fetch` that the core uses, given by main.tsx or a test. */
-export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
 export interface SyncDeps {
     fetchImpl: Fetch;

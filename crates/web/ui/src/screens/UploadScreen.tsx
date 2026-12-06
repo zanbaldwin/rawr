@@ -1,8 +1,8 @@
 import type { UploadOutcome } from "@rawr/types/UploadOutcome";
 import { useRef, useState } from "react";
-import { sync } from "../data/instance";
-import { useSyncState } from "../hooks/useSync";
 import { uploadAll, uploadFile } from "../lib/platform/upload";
+import { useApp } from "../ui/app-context";
+import { useStore } from "../ui/use-store";
 
 type JobState =
     | { phase: "queued" }
@@ -24,7 +24,8 @@ const OUTCOME_LABEL: Record<UploadOutcome["status"], string> = {
 };
 
 export function UploadScreen() {
-    const state = useSyncState();
+    const { sync } = useApp();
+    const state = useStore(sync.syncStore);
     const [jobs, setJobs] = useState<Job[]>([]);
     const [busy, setBusy] = useState(false);
     const inputRef = useRef<HTMLInputElement | null>(null);

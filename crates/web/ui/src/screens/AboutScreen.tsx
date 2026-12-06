@@ -1,14 +1,15 @@
 import type { ScanStatusDto } from "@rawr/types/ScanStatusDto";
 import { useEffect, useRef, useState } from "react";
-import { sync } from "../data/instance";
-import { useLibrary, useSyncState } from "../hooks/useSync";
 import { formatAge, formatBytes, formatNumber } from "../lib/wording";
+import { useApp } from "../ui/app-context";
+import { useStore } from "../ui/use-store";
 
 /** Sync state, storage, and the escape hatch for "it's showing stale
  * data": clear everything and refetch. */
 export function AboutScreen() {
-    const state = useSyncState();
-    const library = useLibrary();
+    const { sync } = useApp();
+    const state = useStore(sync.syncStore);
+    const library = useStore(sync.libraryStore);
     const [estimate, setEstimate] = useState<StorageEstimate | null>(null);
     const [scan, setScan] = useState<ScanStatusDto | null>(null);
     const [scanError, setScanError] = useState<string | null>(null);

@@ -32,14 +32,24 @@ function parseSession(value: unknown): Session {
     return { queue, hidden, chosen: queue.find((id) => id === record.chosen) ?? null };
 }
 
+/** What hiding a work took away, so that `restore` can put it back. */
+export interface HiddenWork {
+    id: number;
+    /** Its place in the queue, from 0, or `null` if it was not a candidate. */
+    place: number | null;
+    chosen: boolean;
+}
+
 export interface QueueSession {
     sessionStore: Store<Session>;
     /** Adds a work to the end of the queue, and brings it back if it was hidden. */
     consider: (id: number) => void;
     remove: (id: number) => void;
     /** Hides a work from the results, and takes it out of the queue. */
-    hide: (id: number) => void;
+    hide: (id: number) => HiddenWork;
     unhide: (id: number) => void;
+    /** Undoes a hide: brings the work back, to its old place in the queue and chosen again if it was. */
+    restore: (hidden: HiddenWork) => void;
     /** Moves a candidate so that it ends up at `position` (from 0) in the queue. */
     move: (id: number, position: number) => void;
     /** Chooses a candidate, or with `null` chooses none. */
@@ -60,6 +70,11 @@ export function createSession(storage: ValueStore): QueueSession {
         sessionStore.patch({ queue: queue.filter((other) => other !== id), chosen: chosen === id ? null : chosen });
     }
 
+    function unhide(id: number): void {
+        const { hidden } = session();
+        if (hidden.includes(id)) sessionStore.patch({ hidden: hidden.filter((other) => other !== id) });
+    }
+
     return {
         sessionStore,
         consider(id) {
@@ -69,13 +84,21 @@ export function createSession(storage: ValueStore): QueueSession {
         },
         remove: takeOut,
         hide(id) {
+            const { queue, chosen } = session();
+            const place = queue.indexOf(id);
             takeOut(id);
             const { hidden } = session();
             if (!hidden.includes(id)) sessionStore.patch({ hidden: [...hidden, id] });
+            return { id, place: place < 0 ? null : place, chosen: chosen === id };
         },
-        unhide(id) {
-            const { hidden } = session();
-            if (hidden.includes(id)) sessionStore.patch({ hidden: hidden.filter((other) => other !== id) });
+        unhide,
+        restore({ id, place, chosen }) {
+            unhide(id);
+            const { queue } = session();
+            if (place === null || queue.includes(id)) return;
+            const next = [...queue];
+            next.splice(Math.min(place, next.length), 0, id);
+            sessionStore.patch({ queue: next, chosen: chosen ? id : session().chosen });
         },
         move(id, position) {
             const queue = session().queue.filter((other) => other !== id);

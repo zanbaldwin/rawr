@@ -6,6 +6,10 @@ import type { Csr, Library } from "../library/library";
 /** The plain text of an XHTML fragment. The adapter in `platform/` uses a real HTML parser. */
 export type TextOf = (html: string) => string;
 
+/** A summary's XHTML with each search match marked and every link opening in a new tab. The adapter in `platform/`
+ * uses a real HTML parser. */
+export type SummaryHtml = (html: string, terms: readonly string[]) => string;
+
 const MARKS = /\p{M}/gu;
 const SEPARATORS = /[^\p{L}\p{N}]+/gu;
 const WORD_CHARACTER = /[\p{L}\p{N}]/u;

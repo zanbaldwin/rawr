@@ -7,11 +7,15 @@
 
 import type { ReadEventDto } from "@rawr/types/ReadEventDto";
 import type { ReadLogDto } from "@rawr/types/ReadLogDto";
+import type { ApiResult } from "../api/client";
+import { serverMessage } from "../api/client";
+import type { Day } from "../days";
 import { isoToDays } from "../days";
+import type { Fetch } from "../fetch";
 import type { Store } from "../store";
 import { createStore } from "../store";
 import type { CacheStore } from "./cache";
-import type { Fetch, SyncState } from "./sync";
+import type { SyncState } from "./sync";
 
 /** Bump when CachedReads changes shape; a mismatch discards the copy. */
 export const READS_SCHEMA = 1;
@@ -44,11 +48,11 @@ export interface Reads {
     boot: () => Promise<void>;
     /** Coalesced conditional fetch. Never throws. */
     revalidate: () => Promise<void>;
-    /** Append a read on the server, then to the local log. Throws with
-     * the server's message on failure. */
-    record: (event: ReadEventDto) => Promise<void>;
+    /** Append a read on the server, then to the local log. A failure
+     * changes nothing. */
+    record: (event: ReadEventDto) => Promise<ApiResult<null>>;
     /** Remove the last matching read on the server, then locally. */
-    undo: (event: ReadEventDto) => Promise<void>;
+    undo: (event: ReadEventDto) => Promise<ApiResult<null>>;
 }
 
 export function summarise(log: ReadLogDto): Map<number, ReadSummary> {
@@ -63,6 +67,21 @@ export function summarise(log: ReadLogDto): Map<number, ReadSummary> {
         byWork.set(workId, summary);
     }
     return byWork;
+}
+
+export interface WorkRead {
+    day: Day;
+    chapterUpdate: boolean;
+}
+
+/** One work's reads, oldest first. */
+export function readsOfWork(log: ReadLogDto | null, workId: number): WorkRead[] {
+    const reads: WorkRead[] = [];
+    if (log === null) return reads;
+    log.work_id.forEach((id, i) => {
+        if (id === workId) reads.push({ day: log.date[i]!, chapterUpdate: log.chapter_update[i] === 1 });
+    });
+    return reads.sort((a, b) => a.day - b.day);
 }
 
 export function createReads(deps: ReadsDeps): Reads {
@@ -108,29 +127,37 @@ export function createReads(deps: ReadsDeps): Reads {
         readsStore.set({ ...state, log, byWork: summarise(log), error: null });
     }
 
-    async function send(method: "POST" | "DELETE", event: ReadEventDto): Promise<void> {
-        const response = await deps.fetchImpl("/api/v1/reads", {
-            method,
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(event),
-            cache: "no-store",
-        });
-        if (response.ok) return;
-        const body = (await response.json().catch(() => null)) as { message?: string } | null;
-        throw new Error(body?.message ?? `server answered ${response.status}`);
+    async function send(method: "POST" | "DELETE", event: ReadEventDto): Promise<ApiResult<null>> {
+        let response: Response;
+        try {
+            response = await deps.fetchImpl("/api/v1/reads", {
+                method,
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(event),
+                cache: "no-store",
+            });
+        } catch {
+            return { kind: "offline" };
+        }
+        if (response.ok) return { kind: "ok", value: null };
+        const body: unknown = await response.json().catch(() => null);
+        return { kind: "error", message: serverMessage(body) ?? `server answered ${response.status}` };
     }
 
-    async function record(event: ReadEventDto): Promise<void> {
-        await send("POST", event);
+    async function record(event: ReadEventDto): Promise<ApiResult<null>> {
+        const result = await send("POST", event);
+        if (result.kind !== "ok") return result;
         change((log) => ({
             work_id: [...log.work_id, event.work_id],
             date: [...log.date, isoToDays(event.date)],
             chapter_update: [...log.chapter_update, event.chapter_update ? 1 : 0],
         }));
+        return result;
     }
 
-    async function undo(event: ReadEventDto): Promise<void> {
-        await send("DELETE", event);
+    async function undo(event: ReadEventDto): Promise<ApiResult<null>> {
+        const result = await send("DELETE", event);
+        if (result.kind !== "ok") return result;
         const date = isoToDays(event.date);
         const flag = event.chapter_update ? 1 : 0;
         change((log) => {
@@ -153,6 +180,7 @@ export function createReads(deps: ReadsDeps): Reads {
                 chapter_update: without(log.chapter_update),
             };
         });
+        return result;
     }
 
     function revalidate(): Promise<void> {

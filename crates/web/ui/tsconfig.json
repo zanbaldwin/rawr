@@ -18,7 +18,8 @@
         "noEmit": true,
         "types": ["vite/client"],
         "paths": {
-            "@rawr/types/*": ["../types/*"]
+            "@rawr/types/*": ["../types/*"],
+            "@rawr/theme/*": ["../theme/*"]
         }
     },
     "include": ["src"]

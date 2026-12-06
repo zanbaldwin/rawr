@@ -4,7 +4,21 @@ import type { Catalogue } from "./catalogue";
 import { markRows } from "./catalogue";
 import { catalogueWith, TODAY } from "./fixture";
 import type { CatalogueState } from "./query";
-import { clearFacet, DEFAULT_STATE, isLanding, runQuery, setChoice, setRange, waysOut } from "./query";
+import {
+    clearAll,
+    clearFacet,
+    countMatches,
+    DEFAULT_STATE,
+    isLanding,
+    parseWordCount,
+    pressValue,
+    runQuery,
+    setChoice,
+    setRange,
+    setText,
+    totalFilterCount,
+    waysOut,
+} from "./query";
 
 const NONE_HIDDEN = new Uint8Array(0);
 
@@ -157,6 +171,78 @@ describe("the state", () => {
         });
         expect(state.page).toBe(1);
         expect(isLanding(clearFacet(state, "length"))).toBe(true);
+    });
+});
+
+describe("the commands", () => {
+    it("sort by best match when a search starts, and keep a sort chosen during it", () => {
+        const started = setText({ ...DEFAULT_STATE, sort: "words", page: 3 }, "cof");
+        expect([started.sort, started.page]).toEqual(["best", 1]);
+        expect(setText({ ...started, sort: "title" }, "coffee").sort).toBe("title");
+        expect(setText({ ...DEFAULT_STATE, sort: "words" }, " — ").sort).toBe("words");
+    });
+
+    it("include a value on one press and let it go on the next; leave it out the same way", () => {
+        const included = pressValue(DEFAULT_STATE, "fandom", "Fandom One", false);
+        expect(included.choices.fandom?.get("Fandom One")).toBe("include");
+        expect(pressValue(included, "fandom", "Fandom One", false).choices.fandom).toBeUndefined();
+        const left = pressValue(included, "fandom", "Fandom One", true);
+        expect(left.choices.fandom?.get("Fandom One")).toBe("exclude");
+        expect(pressValue(left, "fandom", "Fandom One", false).choices.fandom).toBeUndefined();
+        expect(pressValue(left, "fandom", "Fandom One", true).choices.fandom).toBeUndefined();
+    });
+
+    it("count every choice and range, and clear them with the search words", () => {
+        const state = {
+            ...setRange(choose(["fandom", "Fandom One", "include"], ["freeform", "Angst", "exclude"]), "length", {
+                to: 9,
+            }),
+            text: "coffee",
+            browseAll: true,
+            sort: "words" as const,
+        };
+        expect(totalFilterCount(state)).toBe(3);
+        const cleared = clearAll(state);
+        expect(totalFilterCount(cleared)).toBe(0);
+        expect(isLanding(cleared)).toBe(true);
+        expect(cleared.sort).toBe("words");
+    });
+});
+
+describe("parseWordCount", () => {
+    it("reads a word count as a person types it", () => {
+        expect(["20000", "20,000", " 20 000 ", "20k", "20K"].map((text) => parseWordCount(text, "en-GB"))).toEqual([
+            20_000, 20_000, 20_000, 20_000, 20_000,
+        ]);
+        expect(parseWordCount("1.5k", "en-GB")).toBe(1_500);
+    });
+
+    it("reads the locale's own grouping and decimal mark", () => {
+        expect(parseWordCount("20.000", "de")).toBe(20_000);
+        expect(parseWordCount("1,5k", "de")).toBe(1_500);
+        expect(parseWordCount("20\u202f000", "fr")).toBe(20_000);
+        expect(parseWordCount("20.000", "en-GB")).toBe(20);
+    });
+
+    it("gives null for anything else", () => {
+        expect(["", "k", "lots", "-5", "5kk"].map((text) => parseWordCount(text, "en-GB"))).toEqual([
+            null,
+            null,
+            null,
+            null,
+            null,
+        ]);
+    });
+});
+
+describe("countMatches", () => {
+    const catalogue = catalogueWith(SHELF);
+
+    it("agrees with the query, hidden works left out unless shown", () => {
+        const hidden = markRows(catalogue, [catalogue.library.id[0]!]);
+        const state = choose(["freeform", "Angst", "include"]);
+        expect(countMatches(catalogue, state, hidden)).toBe(runQuery(catalogue, state, hidden).rows.length);
+        expect(countMatches(catalogue, { ...state, showHidden: true }, hidden)).toBe(2);
     });
 });
 

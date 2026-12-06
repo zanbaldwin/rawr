@@ -60,7 +60,7 @@ export type LibraryFacets = Readonly<Record<Exclude<FacetKey, StateFacetKey>, Fa
 
 const NO_VALUE = -1;
 
-function isRangeKey(key: FacetKey): key is RangeFacetKey {
+export function isRangeKey(key: FacetKey): key is RangeFacetKey {
     return key in RANGE_KINDS;
 }
 

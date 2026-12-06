@@ -2,9 +2,10 @@ import type { StorageStatsDto } from "@rawr/types/StorageStatsDto";
 import { useEffect, useMemo, useState } from "react";
 import type { NamedCount } from "../data/stats";
 import { computeReadStats, computeStats } from "../data/stats";
-import { useReads, useSyncState } from "../hooks/useSync";
 import type { Library } from "../lib/library/library";
 import { formatBytes, formatNumber, formatWords } from "../lib/wording";
+import { useApp } from "../ui/app-context";
+import { useStore } from "../ui/use-store";
 
 interface Props {
     library: Library;
@@ -12,9 +13,10 @@ interface Props {
 
 export function StatsScreen({ library }: Props) {
     const stats = useMemo(() => computeStats(library), [library]);
-    const { byWork } = useReads();
+    const { sync, reads: readLog } = useApp();
+    const { byWork } = useStore(readLog.readsStore);
     const reads = useMemo(() => computeReadStats(library, byWork), [library, byWork]);
-    const online = useSyncState().online;
+    const online = useStore(sync.syncStore).online;
     const [sizes, setSizes] = useState<StorageStatsDto | null>(null);
 
     useEffect(() => {

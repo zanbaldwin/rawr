@@ -5,6 +5,7 @@ mod command;
 mod context;
 mod error;
 mod output;
+mod version;
 
 use crate::cli::{Cli, Commands};
 use crate::command::Command;

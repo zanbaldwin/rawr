@@ -12,7 +12,8 @@ use std::path::PathBuf;
 
 #[derive(Parser)]
 #[command(name = "rawr")]
-#[command(version)]
+#[command(version = crate::version::SHORT.as_str())]
+#[command(long_version = crate::version::LONG.as_str())]
 #[command(about = "AO3 fan-fiction library manager")]
 #[command(arg_required_else_help = false)]
 pub(crate) struct Cli {

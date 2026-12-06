@@ -19,7 +19,7 @@ static MANIFEST: LazyLock<Manifest> = LazyLock::new(|| {
 });
 
 #[derive(rust_embed::RustEmbed)]
-#[folder = "ui/dist/"]
+#[folder = "../../app/ui/dist/"]
 #[exclude = ".vite/*"]
 #[exclude = ".gitkeep"]
 struct Assets;

@@ -5,6 +5,6 @@
 /.worktrees/
 
 # Web frontend build artefacts
-/crates/web/ui/node_modules/
-/crates/web/ui/dist/*
-!/crates/web/ui/dist/.gitkeep
+/app/ui/node_modules/
+/app/ui/dist/*
+!/app/ui/dist/.gitkeep

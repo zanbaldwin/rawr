@@ -8,7 +8,7 @@ use std::env;
 use std::fs;
 use std::path::Path;
 
-const MANIFEST: &str = "ui/dist/.vite/manifest.json";
+const MANIFEST: &str = "../../app/ui/dist/.vite/manifest.json";
 
 fn main() {
     println!("cargo::rerun-if-changed={MANIFEST}");

@@ -1,6 +1,6 @@
 # AGENTS.md: rawr web UI
 
-This file is the guide for agents and developers who work on the web UI in `crates/web/ui`. Read it before you
+This file is the guide for agents and developers who work on the web UI in `app/ui`. Read it before you
 change code. The design decisions and the mockups are in `../docs/IDEAS.md` and `../docs/mockups/`. Mockup
 `7-catalogue.html` is the design that this app implements.
 
@@ -17,7 +17,7 @@ change code. The design decisions and the mockups are in `../docs/IDEAS.md` and 
 
 ## 2. Commands
 
-Run these from `crates/web/ui`, or use the `make` targets from the repository root.
+Run these from `app/ui`, or use the `make` targets from the repository root.
 
 | Command          | What it does                                                               |
 | ---------------- | -------------------------------------------------------------------------- |

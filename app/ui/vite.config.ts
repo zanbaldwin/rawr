@@ -30,7 +30,7 @@ function emitServiceWorker(): Plugin {
 }
 
 export default defineConfig({
-    // CWD-independent so `npm --prefix crates/web/ui run build` works from
+    // CWD-independent so `npm --prefix app/ui run build` works from
     // anywhere (rollup resolves relative inputs against the CWD, not root).
     root: import.meta.dirname,
     base: "/",

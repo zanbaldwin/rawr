@@ -16,6 +16,7 @@ import type { Upload } from "./upload";
 
 const DAY_MS = 86_400_000;
 const NUMBER = new Intl.NumberFormat();
+const COMPACT = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
 const DATE = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
 const LONG_DATE = new Intl.DateTimeFormat(undefined, {
     year: "numeric",
@@ -37,6 +38,11 @@ function dateOf(day: Day): Date {
 
 export function formatNumber(value: number): string {
     return NUMBER.format(value);
+}
+
+/** "950", "12.3K", "4.1M": for a column too narrow for the whole number. */
+export function formatCompact(value: number): string {
+    return COMPACT.format(value);
 }
 
 /** "1 work", "2,400 works". */

@@ -3516,7 +3516,7 @@ main {
     #by-year > p span {
         justify-self: center;
     }
-    #by-year figcaption menu {
+    :is(#by-year, #per-fandom) figcaption menu {
         gap: 0;
         flex-wrap: nowrap;
         border: 1px solid color-mix(in srgb, var(--ink) 35%, transparent);
@@ -3893,12 +3893,12 @@ main {
         padding-top: 0.3rem;
     }
 
-    /* The cards pack without holes: the notices (below) stand beside two short cards, storage beside the two wide
-       charts */
+    /* The cards pack without holes: the notices (below) stand beside two short cards, the fandom totals beside the
+       two wide charts */
     :is(#growth, #stale-years) {
         grid-column: span 2;
     }
-    #storage {
+    #per-fandom {
         grid-row: span 2;
     }
 
@@ -4000,12 +4000,12 @@ main {
         font-size: 0.78rem;
     }
 
-    /* Rows of bars that jump to the catalogue: versions, storage */
-    :is(#churn, #storage) menu {
+    /* Rows of bars that jump to the catalogue: versions, fandom totals */
+    :is(#churn, #per-fandom) > menu {
         display: grid;
         gap: 3px;
     }
-    :is(#churn, #storage) button {
+    :is(#churn, #per-fandom) > menu button {
         display: grid;
         grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr) 4.6rem;
         align-items: center;
@@ -4307,7 +4307,7 @@ main {
         #stale-years {
             grid-column: auto;
         }
-        #storage {
+        #per-fandom {
             grid-row: auto;
         }
     }
@@ -4376,7 +4376,7 @@ main {
         #notices {
             grid-row: auto;
         }
-        :is(#churn, #storage) button {
+        :is(#churn, #per-fandom) > menu button {
             grid-template-columns: minmax(0, 6.5rem) minmax(0, 1fr) 4rem;
         }
     }

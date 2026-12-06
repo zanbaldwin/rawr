@@ -1,9 +1,10 @@
+import { useState } from "react";
 import type { Catalogue } from "../../lib/catalogue/catalogue";
 import { catalogueHash } from "../../lib/catalogue/catalogue-url";
 import type { CatalogueState } from "../../lib/catalogue/query";
-import type { Health, WatchKey } from "../../lib/health/health";
-import { WATCH_KEYS } from "../../lib/health/health";
-import { formatBytes, formatNumber, plural, shortFandom } from "../../lib/wording";
+import type { FandomMeasure, Health, WatchKey } from "../../lib/health/health";
+import { FANDOM_MEASURES, WATCH_KEYS } from "../../lib/health/health";
+import { formatBytes, formatCompact, formatNumber, plural, shortFandom } from "../../lib/wording";
 import { useApp } from "../app-context";
 import { Icon } from "../icon";
 import { shareStyle } from "../share";
@@ -43,7 +44,7 @@ export function HealthSection({ catalogue, health }: { catalogue: Catalogue; hea
             <Churn churn={health.churn} onJump={jump} />
             <Growth months={health.months} added={health.watch.added.count} onJump={jump} />
             <StaleYears stale={health.stale} onJump={jump} />
-            <Storage rows={health.storage} onJump={jump} />
+            <ByFandom byFandom={health.byFandom} onJump={jump} />
         </section>
     );
 }
@@ -162,27 +163,72 @@ function Churn({ churn, onJump }: { churn: Health["churn"]; onJump: Jump }) {
     );
 }
 
-function Storage({ rows, onJump }: { rows: Health["storage"]; onJump: Jump }) {
-    const most = Math.max(1, ...rows.map((row) => row.bytes));
+interface MeasureText {
+    label: string;
+    /** What the amounts are of, when the label does not say. */
+    note: string | null;
+    /** For the value column. */
+    short: (amount: number) => string;
+    /** For the row's name. */
+    full: (amount: number) => string;
+}
+
+const MEASURE_TEXT: Readonly<Record<FandomMeasure, MeasureText>> = {
+    works: { label: "Works", note: null, short: formatNumber, full: (amount) => plural(amount, "work") },
+    words: {
+        label: "Words",
+        note: "best versions",
+        short: formatCompact,
+        full: (amount) => plural(amount, "word"),
+    },
+    chapters: {
+        label: "Chapters",
+        note: "best versions",
+        short: formatNumber,
+        full: (amount) => plural(amount, "chapter"),
+    },
+    tags: {
+        label: "Tags",
+        note: "different tags",
+        short: formatNumber,
+        full: (amount) => plural(amount, "different tag"),
+    },
+    storage: { label: "Storage", note: "best versions, decompressed", short: formatBytes, full: formatBytes },
+};
+
+function ByFandom({ byFandom, onJump }: { byFandom: Health["byFandom"]; onJump: Jump }) {
+    const [measure, setMeasure] = useState<FandomMeasure>("works");
+    const text = MEASURE_TEXT[measure];
+    const rows = byFandom[measure];
+    const most = Math.max(1, ...rows.map((row) => row.amount));
     return (
-        <figure id="storage" aria-labelledby="storage-title">
+        <figure id="per-fandom" aria-labelledby="per-fandom-title">
             <figcaption>
-                <h4 id="storage-title">Storage per fandom</h4>
-                <small>best versions, decompressed</small>
+                <h4 id="per-fandom-title">{text.label} by fandom</h4>
+                <small>{text.note ? `${text.note} · ` : ""}each work under its first fandom</small>
+                <menu aria-label="Measure">
+                    {FANDOM_MEASURES.map((key) => (
+                        <li key={key}>
+                            <button type="button" aria-pressed={measure === key} onClick={() => setMeasure(key)}>
+                                {MEASURE_TEXT[key].label}
+                            </button>
+                        </li>
+                    ))}
+                </menu>
             </figcaption>
-            <menu aria-label="Storage per fandom">
-                {rows.map(({ fandoms, bytes, state }) => {
+            <menu aria-label={`${text.label} by fandom`}>
+                {rows.map(({ fandoms, amount, state }) => {
                     const name = fandoms.length === 1 ? fandoms[0]! : `${formatNumber(fandoms.length)} other fandoms`;
                     return (
-                        <li key={name} style={shareStyle(bytes, most)}>
+                        <li key={name} style={shareStyle(amount, most)}>
                             <button
                                 type="button"
-                                aria-label={`${name}: ${formatBytes(bytes)}`}
+                                aria-label={`${name}: ${text.full(amount)}`}
                                 onClick={() => onJump(state)}
                             >
                                 <span>{fandoms.length === 1 ? shortFandom(name) : name}</span>
                                 <span />
-                                <data value={bytes}>{formatBytes(bytes)}</data>
+                                <data value={amount}>{text.short(amount)}</data>
                             </button>
                         </li>
                     );

@@ -48,11 +48,15 @@ interface VersionsBar extends Tally {
     value: FacetValue;
 }
 
-interface FandomBytes {
+export const FANDOM_MEASURES = ["works", "words", "chapters", "tags", "storage"] as const;
+/** What a fandom row adds up, over the works whose first fandom it is. `chapters`, `words` and `storage` (the
+ * decompressed bytes) are of the best versions. `tags` counts the different tags. */
+export type FandomMeasure = (typeof FANDOM_MEASURES)[number];
+
+interface FandomRow {
     /** One fandom, or the many that share the last row. */
     fandoms: readonly string[];
-    /** The best versions, decompressed. */
-    bytes: number;
+    amount: number;
     state: CatalogueState;
 }
 
@@ -80,12 +84,12 @@ export interface Health {
         /** From the year of the oldest last update to the last year a stale work can have. */
         years: readonly StaleYear[];
     };
-    /** The largest fandoms, then one row for the rest. */
-    storage: readonly FandomBytes[];
+    /** By measure: the largest fandoms, then one row for the rest. */
+    byFandom: Readonly<Record<FandomMeasure, readonly FandomRow[]>>;
 }
 
 const NEWEST_NOTICES = 6;
-const STORAGE_ROWS = 9;
+const FANDOM_ROWS = 9;
 
 /** The whole archive: every state that Health gives shows hidden works too, as Health counts them. */
 const ARCHIVE: CatalogueState = { ...DEFAULT_STATE, showHidden: true };
@@ -150,7 +154,7 @@ export function buildHealth(catalogue: Catalogue): Health {
         },
         months: monthsOf(addedDays, today),
         stale: { all: tally(presetState("stale")), ...staleYearsOf(catalogue) },
-        storage: storageOf(catalogue),
+        byFandom: byFandomOf(catalogue),
     };
 }
 
@@ -207,31 +211,70 @@ function staleYearsOf({ library, states, today }: Catalogue): Omit<Health["stale
     };
 }
 
-function storageOf({ library }: Catalogue): FandomBytes[] {
-    const bytes = new Float64Array(library.dict.fandoms.length);
-    const { offsets, values } = library.fandoms;
+/** Each work counts under its first fandom only, so that the rows of a sum add up to the archive's total. */
+function byFandomOf({ library }: Catalogue): Health["byFandom"] {
+    const fandoms = library.dict.fandoms.length;
+    const tagCount = library.dict.tags.length;
+    const firstFandom = new Int32Array(library.count).fill(-1);
+    const works = new Float64Array(fandoms);
+    const words = new Float64Array(fandoms);
+    const chapters = new Float64Array(fandoms);
+    const bytes = new Float64Array(fandoms);
+    const tags = new Float64Array(fandoms);
+    // A (fandom, tag) pair counts once.
+    const pairs = new Set<number>();
     for (let row = 0; row < library.count; row++) {
-        if (offsets[row] === offsets[row + 1]) continue;
-        const first = values[offsets[row]!]!;
-        bytes[first] = bytes[first]! + library.bytes[row]!;
+        if (library.fandoms.offsets[row] === library.fandoms.offsets[row + 1]) continue;
+        const fandom = library.fandoms.values[library.fandoms.offsets[row]!]!;
+        firstFandom[row] = fandom;
+        works[fandom] = works[fandom]! + 1;
+        words[fandom] = words[fandom]! + library.words[row]!;
+        chapters[fandom] = chapters[fandom]! + library.chapters[row]!;
+        bytes[fandom] = bytes[fandom]! + library.bytes[row]!;
+        for (let cursor = library.tags.offsets[row]!; cursor < library.tags.offsets[row + 1]!; cursor++) {
+            const pair = fandom * tagCount + library.tags.values[cursor]!;
+            if (pairs.has(pair)) continue;
+            pairs.add(pair);
+            tags[fandom] = tags[fandom]! + 1;
+        }
     }
-    const ranked = Array.from(bytes, (total, fandom) => ({ name: library.dict.fandoms[fandom]!, total }))
-        .filter(({ total }) => total > 0)
-        .sort((a, b) => b.total - a.total);
-    const row = (names: string[], total: number): FandomBytes => ({
-        fandoms: names,
-        bytes: total,
-        state: including("fandom", names, "added"),
-    });
-    const rows = ranked.slice(0, STORAGE_ROWS).map(({ name, total }) => row([name], total));
-    const rest = ranked.slice(STORAGE_ROWS);
-    if (rest.length > 0) {
-        rows.push(
-            row(
-                rest.map(({ name }) => name),
-                rest.reduce((sum, { total }) => sum + total, 0),
-            ),
-        );
-    }
-    return rows;
+    const sum = (totals: Float64Array) => (rest: readonly number[]) =>
+        rest.reduce((total, fandom) => total + totals[fandom]!, 0);
+    /** The different tags of the works under any of the `rest`. */
+    const tagsOf = (rest: readonly number[]) => {
+        const inRest = new Uint8Array(fandoms);
+        for (const fandom of rest) inRest[fandom] = 1;
+        const seen = new Uint8Array(tagCount);
+        let count = 0;
+        for (let row = 0; row < library.count; row++) {
+            if (firstFandom[row] === -1 || inRest[firstFandom[row]!] === 0) continue;
+            for (let cursor = library.tags.offsets[row]!; cursor < library.tags.offsets[row + 1]!; cursor++) {
+                const tag = library.tags.values[cursor]!;
+                if (seen[tag] === 1) continue;
+                seen[tag] = 1;
+                count++;
+            }
+        }
+        return count;
+    };
+    const rank = (totals: Float64Array, restAmount: (rest: readonly number[]) => number): FandomRow[] => {
+        const row = (members: readonly number[], amount: number): FandomRow => {
+            const names = members.map((fandom) => library.dict.fandoms[fandom]!);
+            return { fandoms: names, amount, state: including("fandom", names, "added") };
+        };
+        const ranked = Array.from(totals.keys())
+            .filter((fandom) => totals[fandom]! > 0)
+            .sort((a, b) => totals[b]! - totals[a]!);
+        const rows = ranked.slice(0, FANDOM_ROWS).map((fandom) => row([fandom], totals[fandom]!));
+        const rest = ranked.slice(FANDOM_ROWS);
+        if (rest.length > 0) rows.push(row(rest, restAmount(rest)));
+        return rows;
+    };
+    return {
+        works: rank(works, sum(works)),
+        words: rank(words, sum(words)),
+        chapters: rank(chapters, sum(chapters)),
+        tags: rank(tags, tagsOf),
+        storage: rank(bytes, sum(bytes)),
+    };
 }

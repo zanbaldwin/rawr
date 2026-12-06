@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { buildCatalogue, prepareLibrary } from "../catalogue/catalogue";
 import { catalogueWith, TODAY } from "../catalogue/fixture";
 import { countMatches } from "../catalogue/query";
 import { isoToDays } from "../days";
-import type { Tally } from "./health";
+import { decode } from "../library/decode";
+import { indexWith } from "../library/fixture";
+import type { FandomMeasure, Tally } from "./health";
 import { buildHealth } from "./health";
 
 const DAY_S = 86_400;
@@ -65,11 +68,61 @@ describe("health", () => {
         ]);
     });
 
-    it("puts the bytes of each work under its first fandom, largest first", () => {
-        expect(health.storage.map(({ fandoms, bytes }) => [fandoms, bytes])).toEqual([
+    it("adds up each work under its first fandom, largest first", () => {
+        const rows = (measure: FandomMeasure) =>
+            health.byFandom[measure].map(({ fandoms, amount }) => [fandoms, amount]);
+        expect(rows("works")).toEqual([
+            [["Fandom One"], 4],
+            [["Fandom Two"], 1],
+        ]);
+        expect(rows("words")).toEqual([
+            [["Fandom One"], 3 * 5_000 + 9_000],
+            [["Fandom Two"], 1_000],
+        ]);
+        expect(rows("chapters")).toEqual([
+            [["Fandom One"], 4],
+            [["Fandom Two"], 1],
+        ]);
+        expect(rows("storage")).toEqual([
             [["Fandom One"], 3 * 5_000 * 6 + 9_000 * 6],
             [["Fandom Two"], 1_000 * 6],
         ]);
+    });
+
+    it("counts each tag once in a fandom, however many of its works have it", () => {
+        const tagged = buildHealth(
+            catalogueWith([
+                { id: 1, fandoms: [0], tags: [0, 1] },
+                { id: 2, fandoms: [0], tags: [1, 2] },
+                { id: 3, fandoms: [1, 0], tags: [0] },
+            ]),
+        );
+        expect(tagged.byFandom.tags.map(({ fandoms, amount }) => [fandoms, amount])).toEqual([
+            [["Fandom One"], 3],
+            [["Fandom Two"], 1],
+        ]);
+    });
+
+    it("gives the fandoms past the ninth one row, which counts the different tags they share once", () => {
+        const fandoms = Array.from({ length: 12 }, (_, fandom) => `Fandom ${fandom}`);
+        // Fandoms 0 to 8: two works each, with three tags. 9 and 10: one work with tag 0. 11: one work with tag 1.
+        const tagsOf = (fandom: number) => (fandom < 9 ? [0, 1, 2] : fandom < 11 ? [0] : [1]);
+        const works = fandoms.flatMap((_, fandom) =>
+            Array.from({ length: fandom < 9 ? 2 : 1 }, () => ({ fandoms: [fandom], tags: tagsOf(fandom) })),
+        );
+        const index = indexWith(works);
+        const library = decode({ ...index, dict: { ...index.dict, fandoms } });
+        const many = buildHealth(
+            buildCatalogue(
+                prepareLibrary(library, (html) => html),
+                new Map(),
+                TODAY,
+            ),
+        );
+        const last = (measure: FandomMeasure) => many.byFandom[measure].at(-1)!;
+        expect(many.byFandom.works).toHaveLength(10);
+        expect(last("works")).toMatchObject({ fandoms: ["Fandom 9", "Fandom 10", "Fandom 11"], amount: 3 });
+        expect(last("tags")).toMatchObject({ fandoms: ["Fandom 9", "Fandom 10", "Fandom 11"], amount: 2 });
     });
 
     it("lists the newest possible deletion notices first", () => {

@@ -14,6 +14,7 @@ import type { ChartSelection } from "./stats/selection";
 import type { Readable, Store } from "./store";
 import type { Reads } from "./sync/reads";
 import type { Sync } from "./sync/sync";
+import type { ThemeSetting } from "./theme";
 import type { Uploads } from "./upload";
 
 /** A new version of the app, installed and waiting to take over. */
@@ -34,6 +35,8 @@ export interface AppContext {
     reads: Reads;
     router: Router;
     session: QueueSession;
+    /** Light or dark, as the reader chose on this device. */
+    theme: ThemeSetting;
     catalogueStore: Readable<Catalogue | null>;
     /** The choices in the library charts on the Stats page. They last while the app is open. */
     chartSelection: Store<ChartSelection>;

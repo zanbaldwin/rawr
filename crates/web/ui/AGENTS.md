@@ -127,6 +127,7 @@ A layer can import only from the layers below it.
 | `lib/catalogue/applied.ts`         | The filters in force, as the buttons over the results.                                  |
 | `lib/catalogue/facet-values.ts`    | Which values a facet's group shows, and in what order.                                  |
 | `lib/queue/session.ts`             | The queue, the hidden works and the chosen work, kept for the tab's lifetime.           |
+| `lib/theme.ts`                     | Light or dark, as the reader chose; light by default, kept in `localStorage`.           |
 | `lib/queue/compare.ts`             | Which facts are the same for all candidates, and what sets one apart.                   |
 | `ui/breakpoints.ts`                | The widths where the layout changes. The style sheet repeats them.                      |
 | `ui/catalogue/`                    | The filters, the quick views, the cards, the landing view and the pager.                |
@@ -218,7 +219,8 @@ The markup follows the semantic rules of the mockups:
   `ui/breakpoints.ts`, and scripts read them, so change both places together. The style sheet's other widths (1299px,
   1199px, 520px) are layout only: each reflows one component, and no script depends on them.
 - **Icons** are symbols in `@rawr/theme/icons.svg`. `Icon` (`ui/icon.tsx`) shows one with `<use>`.
-- **The theme** follows the system's light or dark setting through `data-theme` on `<html>`.
+- **The theme** is light unless the reader chooses dark with the banner's toggle. `lib/theme.ts` keeps the choice
+  in `localStorage`, and `lib/platform/theme.ts` sets `data-theme` on `<html>`.
 - **Words and numbers:** format them with the helpers in `lib/wording.ts`. Show each date with `Time`
   (`ui/time.tsx`), which renders `<time>` with its ISO `dateTime`.
 

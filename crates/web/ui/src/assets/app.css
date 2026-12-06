@@ -314,6 +314,23 @@ cite {
         }
     }
 
+    /* Light or dark: a key on the desk, beside the queue */
+    #theme-toggle {
+        margin-bottom: 0.5rem;
+        min-height: 2.2rem;
+        padding: 0.3rem 0.5rem;
+        color: var(--desk-ink);
+        background: color-mix(in srgb, var(--sheet) 55%, transparent);
+        border-color: var(--desk-line);
+        & svg {
+            width: 15px;
+            height: 15px;
+        }
+        &:hover {
+            background: var(--sheet);
+        }
+    }
+
     @media (max-width: 1099px) {
         search {
             flex-basis: 20rem;
@@ -339,6 +356,11 @@ cite {
         }
         #queue-open > span {
             display: none;
+        }
+        #theme-toggle {
+            order: 3;
+            margin: 0 0 0.3rem;
+            min-height: 2rem;
         }
         nav {
             order: 5;

@@ -11,12 +11,14 @@ type IconName =
     | "import"
     | "left"
     | "minus"
+    | "moon"
     | "pending"
     | "refresh"
     | "search"
     | "send"
     | "series"
     | "sliders"
+    | "sun"
     | "up"
     | "x";
 

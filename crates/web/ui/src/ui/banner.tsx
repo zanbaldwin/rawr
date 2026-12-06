@@ -36,6 +36,7 @@ export function Banner() {
             </nav>
             <SearchField catalogue={catalogue} />
             <QueueOpen />
+            <ThemeToggle />
         </header>
     );
 }
@@ -65,6 +66,24 @@ function QueueOpen() {
             <data key={seen.bumps} value={count} data-state={seen.bumps > 0 ? "bump" : undefined}>
                 {count}
             </data>
+        </button>
+    );
+}
+
+/** Light or dark. The icon shows the theme a press gives. */
+function ThemeToggle() {
+    const { theme } = useApp();
+    const dark = useStore(theme.themeStore) === "dark";
+    return (
+        <button
+            type="button"
+            id="theme-toggle"
+            aria-pressed={dark}
+            aria-label="Dark theme"
+            title={dark ? "Switch to the light theme" : "Switch to the dark theme"}
+            onClick={theme.toggle}
+        >
+            <Icon name={dark ? "sun" : "moon"} />
         </button>
     );
 }

@@ -12,13 +12,13 @@ import { clearCache, estimateStorage } from "./lib/platform/device-storage";
 import { createCache } from "./lib/platform/indexeddb";
 import { createPwa } from "./lib/platform/pwa";
 import { createHashRouter } from "./lib/platform/router";
-import { createSessionValueStore } from "./lib/platform/session-storage";
 import { summaryHtml } from "./lib/platform/summary-html";
 import { attachSyncTriggers } from "./lib/platform/sync-triggers";
 import { textOf } from "./lib/platform/text-of";
-import { followColourScheme } from "./lib/platform/theme";
+import { applyTheme } from "./lib/platform/theme";
 import { createTodayStore } from "./lib/platform/today";
 import { uploadFile } from "./lib/platform/upload";
+import { createWebValueStore } from "./lib/platform/web-storage";
 import { createSession } from "./lib/queue/session";
 import { createScan } from "./lib/scan";
 import { createChartLibraryStore } from "./lib/stats/chart-library-store";
@@ -26,11 +26,13 @@ import { NO_CHART_SELECTION } from "./lib/stats/selection";
 import { createStore } from "./lib/store";
 import { createReads, followSync } from "./lib/sync/reads";
 import { createSync } from "./lib/sync/sync";
+import { createThemeSetting } from "./lib/theme";
 import { createUploads } from "./lib/upload";
 import { App } from "./ui/app";
 import { AppProvider } from "./ui/app-context";
 
-followColourScheme();
+const theme = createThemeSetting(createWebValueStore(() => localStorage));
+applyTheme(theme.themeStore);
 
 const fetchImpl: Fetch = (url, init) => fetch(url, init);
 const now = () => Date.now();
@@ -38,7 +40,7 @@ const cache = createCache();
 const sync = createSync({ fetchImpl, cache, now, timeout: (ms) => AbortSignal.timeout(ms) });
 const reads = createReads({ fetchImpl, cache });
 const todayStore = createTodayStore();
-const session = createSession(createSessionValueStore());
+const session = createSession(createWebValueStore(() => sessionStorage));
 const catalogueStore = createCatalogueStore({
     libraryStore: sync.libraryStore,
     readsStore: reads.readsStore,
@@ -61,6 +63,7 @@ const app: AppContext = {
     reads,
     router: createHashRouter(),
     session,
+    theme,
     catalogueStore,
     chartSelection: createStore(NO_CHART_SELECTION),
     chartLibraryStore: createChartLibraryStore(catalogueStore, session.sessionStore),

@@ -2,9 +2,11 @@
 // request-body streaming, so this is the app's only justified XHR.
 
 import type { UploadResponse } from "@rawr/types/UploadResponse";
+import { serverMessage } from "../api/client";
+import type { UploadFile } from "../upload";
 
-export function uploadFile(file: File, onProgress: (fraction: number) => void): Promise<UploadResponse> {
-    return new Promise((resolve, reject) => {
+export const uploadFile: UploadFile = (file, onProgress) =>
+    new Promise((resolve) => {
         const xhr = new XMLHttpRequest();
         xhr.open("POST", "/api/v1/uploads");
         xhr.responseType = "json";
@@ -13,37 +15,15 @@ export function uploadFile(file: File, onProgress: (fraction: number) => void): 
         };
         xhr.onload = () => {
             // Every API response is JSON, always — including errors.
-            const body = xhr.response as UploadResponse | { message?: string } | null;
-            if (xhr.status === 200 && body && "results" in body) {
-                resolve(body);
+            const body: unknown = xhr.response;
+            if (xhr.status === 200 && typeof body === "object" && body !== null && "results" in body) {
+                resolve({ kind: "ok", value: body as UploadResponse });
             } else {
-                const message =
-                    body && "message" in body && body.message ? body.message : `server answered ${xhr.status}`;
-                reject(new Error(message));
+                resolve({ kind: "error", message: serverMessage(body) ?? `server answered ${xhr.status}` });
             }
         };
-        xhr.onerror = () => reject(new Error("network error"));
-        xhr.onabort = () => reject(new Error("cancelled"));
+        xhr.onerror = () => resolve({ kind: "offline" });
         const form = new FormData();
         form.append("file", file, file.name);
         xhr.send(form);
     });
-}
-
-/** Run jobs with bounded concurrency, resolving when all settle. */
-export async function uploadAll(
-    files: readonly File[],
-    concurrency: number,
-    run: (file: File, index: number) => Promise<void>,
-): Promise<void> {
-    let next = 0;
-    const workers = Array.from({ length: Math.min(concurrency, files.length) }, async () => {
-        for (;;) {
-            const index = next++;
-            const file = files[index];
-            if (file === undefined) return;
-            await run(file, index);
-        }
-    });
-    await Promise.all(workers);
-}

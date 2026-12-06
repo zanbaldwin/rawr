@@ -4,12 +4,14 @@
 import type { AuthorEntry } from "@rawr/types/AuthorEntry";
 import type { CodeLabel } from "@rawr/types/CodeLabel";
 import type { ExportResponse } from "@rawr/types/ExportResponse";
+import type { UploadOutcome } from "@rawr/types/UploadOutcome";
 import type { ApiFailure, ApiResult } from "./api/client";
 import type { Cadence } from "./catalogue/cadence";
 import type { RangeKind } from "./catalogue/facets";
 import type { Range } from "./catalogue/query";
 import type { Day } from "./days";
 import { assertNever } from "./result";
+import type { Upload } from "./upload";
 
 const DAY_MS = 86_400_000;
 const NUMBER = new Intl.NumberFormat();
@@ -25,6 +27,7 @@ const MONTH = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "shor
 const LONG_MONTH = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "long", timeZone: "UTC" });
 /** In the reader's own time zone, for a moment rather than a calendar day. */
 const MOMENT = new Intl.DateTimeFormat(undefined, { dateStyle: "long", timeStyle: "short" });
+const CLOCK = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
 const RELATIVE = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 
 function dateOf(day: Day): Date {
@@ -78,6 +81,11 @@ export function formatMonth(day: Day): string {
     return MONTH.format(dateOf(day));
 }
 
+/** "June 2024". */
+export function formatLongMonth(day: Day): string {
+    return LONG_MONTH.format(dateOf(day));
+}
+
 export function formatYear(day: Day): string {
     return String(dateOf(day).getUTCFullYear());
 }
@@ -85,6 +93,19 @@ export function formatYear(day: Day): string {
 /** Unix seconds → the reader's own date and time. */
 export function formatMoment(unixSeconds: number): string {
     return MOMENT.format(new Date(unixSeconds * 1000));
+}
+
+/** Unix seconds → the reader's own time of day. */
+export function formatClock(unixSeconds: number): string {
+    return CLOCK.format(new Date(unixSeconds * 1000));
+}
+
+/** "12 s", "4 min 23 s", "1 h 5 min". */
+export function formatDuration(seconds: number): string {
+    const whole = Math.max(0, Math.round(seconds));
+    if (whole < 60) return `${whole} s`;
+    if (whole < 3_600) return `${Math.floor(whole / 60)} min ${whole % 60} s`;
+    return `${Math.floor(whole / 3_600)} h ${Math.floor((whole % 3_600) / 60)} min`;
 }
 
 /** "today", "12 days ago", "3 months ago", "2 years ago". */
@@ -252,4 +273,28 @@ export function describeExport(result: ApiResult<ExportResponse>): string {
     if (result.kind !== "ok") return `Couldn’t export: ${describeFailure(result)}.`;
     const { dry_run, target, path } = result.value;
     return dry_run ? `Dry run: would export to ${target}: ${path}` : `Exported to ${target}: ${path}`;
+}
+
+const OUTCOME_WORDS: Readonly<Record<UploadOutcome["status"], string>> = {
+    added: "Added",
+    upgraded: "Upgraded",
+    unchanged: "Already held",
+    outdated: "Older copy",
+    failed: "Failed",
+};
+
+/** What became of an uploaded file, as its stamp says it. */
+export function uploadOutcomeWord(status: UploadOutcome["status"]): string {
+    return OUTCOME_WORDS[status];
+}
+
+/** Once every upload has ended: "3 files: 2 added, 1 already held." A failed request counts as failed. */
+export function describeUploads(uploads: readonly Upload[]): string {
+    const counts = new Map<string, number>();
+    for (const { state } of uploads) {
+        const word = uploadOutcomeWord(state.kind === "done" ? state.outcome.status : "failed");
+        counts.set(word, (counts.get(word) ?? 0) + 1);
+    }
+    const parts = [...counts].map(([word, count]) => `${formatNumber(count)} ${word.toLowerCase()}`);
+    return `${plural(uploads.length, "file")}: ${parts.join(", ")}.`;
 }

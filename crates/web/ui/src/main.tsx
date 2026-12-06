@@ -8,6 +8,7 @@ import { createApi } from "./lib/api/client";
 import type { AppContext } from "./lib/app";
 import { createCatalogueStore } from "./lib/catalogue/catalogue-store";
 import type { Fetch } from "./lib/fetch";
+import { clearCache, estimateStorage } from "./lib/platform/device-storage";
 import { createCache } from "./lib/platform/indexeddb";
 import { createPwa } from "./lib/platform/pwa";
 import { createHashRouter } from "./lib/platform/router";
@@ -17,9 +18,12 @@ import { attachSyncTriggers } from "./lib/platform/sync-triggers";
 import { textOf } from "./lib/platform/text-of";
 import { followColourScheme } from "./lib/platform/theme";
 import { createTodayStore } from "./lib/platform/today";
+import { uploadFile } from "./lib/platform/upload";
 import { createSession } from "./lib/queue/session";
+import { createScan } from "./lib/scan";
 import { createReads, followSync } from "./lib/sync/reads";
 import { createSync } from "./lib/sync/sync";
+import { createUploads } from "./lib/upload";
 import { App } from "./ui/app";
 import { AppProvider } from "./ui/app-context";
 
@@ -45,6 +49,10 @@ catalogueStore.subscribe(() => {
     if (catalogue) session.retain((id) => catalogue.rows.has(id));
 });
 
+const api = createApi(fetchImpl);
+// New works reach the catalogue through a normal sync.
+const refresh = () => void sync.refresh();
+
 const app: AppContext = {
     sync,
     reads,
@@ -52,10 +60,14 @@ const app: AppContext = {
     session,
     catalogueStore,
     todayStore,
-    api: createApi(fetchImpl),
+    api,
+    scan: createScan({ api, sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), onChanged: refresh }),
+    uploads: createUploads({ uploadFile, onChanged: refresh }),
     update: createPwa(sync),
     summaryHtml,
     now,
+    estimateStorage,
+    clearCache: () => clearCache(sync),
 };
 
 attachSyncTriggers(sync);

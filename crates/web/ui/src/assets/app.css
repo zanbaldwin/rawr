@@ -79,8 +79,20 @@ legend {
 [data-status="unread"] {
     --c: var(--grey);
 }
-[data-status="errors"] {
+[data-status="errors"],
+[data-status="failed"] {
     --c: var(--o-fail);
+}
+/* What became of an uploaded file */
+[data-status="added"],
+[data-status="upgraded"] {
+    --c: var(--green);
+}
+[data-status="unchanged"] {
+    --c: var(--grey);
+}
+[data-status="outdated"] {
+    --c: var(--o-unav);
 }
 
 /* Surfaces: the two derived colours that every sheet shares. A card is paper that lies on a well.
@@ -2572,12 +2584,764 @@ main {
     }
 }
 
-/* Stats, Upload and About: plain sheets until their own step restyles them */
+/* Insights: Stats, one sheet that scrolls: the head, the totals, the archive's health, then this device ------------ */
 
 #insights {
-    padding: 1rem 1.2rem;
+    /* A blue ink for the counts, the same in both themes, so that a chart means the same in both */
+    --bar: color-mix(in srgb, var(--blue) 74%, var(--sheet));
     background: var(--sheet);
     --surface: var(--sheet);
+    [data-theme="dark"] & {
+        --bar: color-mix(in srgb, var(--blue) 72%, var(--sheet));
+    }
+
+    /* The sheet's head: the title, when the index was built, and the way to upload */
+    & > header {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.3rem 1.1rem;
+        min-height: 2.9rem;
+        padding: 0.4rem 0.9rem;
+        background: var(--side);
+        border-bottom: 2px solid var(--red-rule);
+        & h2 {
+            font-size: 1.08rem;
+        }
+        & > small {
+            margin-left: auto;
+            font: 0.74rem var(--mono);
+            color: var(--muted);
+            text-shadow: var(--ink-bleed);
+        }
+        & > small :is(data, time) {
+            color: var(--ink);
+        }
+        /* Always in the page, so that screen readers hear each new line; it takes room only while it says something */
+        #insights-say {
+            flex-basis: 100%;
+            order: 9;
+            font-size: 0.82rem;
+            color: var(--green);
+            overflow-wrap: anywhere;
+            &:empty {
+                position: absolute;
+            }
+        }
+        #insights-say[data-state="failed"] {
+            color: var(--o-fail);
+        }
+    }
+    :is(h4, h5) {
+        margin: 0;
+    }
+    & button:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+
+    /* Totals: one row of figures at the top of the sheet. They count the whole archive. */
+    #totals {
+        margin: 0.9rem 0.9rem 0.2rem;
+        background: var(--card);
+        --surface: var(--card);
+        border: 1px solid var(--card-edge);
+        border-radius: 2px;
+        box-shadow: var(--lift), var(--card-shadow);
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 0;
+        padding: 0.65rem 0 0.6rem;
+        & dd {
+            grid-row: 1;
+            margin: 0;
+            padding: 0 1rem;
+            font: 700 1.4rem / 1.15 var(--mono);
+            letter-spacing: -0.03em;
+            white-space: nowrap;
+            text-shadow: var(--ink-bleed);
+        }
+        & dd small {
+            font: 400 0.74rem var(--mono);
+            color: var(--muted);
+            letter-spacing: 0;
+            margin-left: 0.25rem;
+        }
+        & dt {
+            grid-row: 2;
+            padding: 0.15rem 1rem 0;
+            font: var(--label);
+            font-variant-caps: all-small-caps;
+            font-size: 0.84rem;
+            letter-spacing: 0.04em;
+            color: var(--muted);
+        }
+        & :is(dd, dt):not(:first-of-type) {
+            border-left: 1px solid var(--rule);
+        }
+    }
+
+    /* Health and this device: index cards in the well under the sheet */
+    :is(#health, #device) {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-auto-flow: dense;
+        gap: 0.9rem;
+        padding: 0.9rem;
+        background: var(--well);
+        & > header {
+            grid-column: 1 / -1;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            gap: 0.2rem 1rem;
+            padding: 0.1rem 0.2rem 0;
+            & h3 {
+                font-size: 1.15rem;
+            }
+            & p {
+                font-size: 0.8rem;
+                color: var(--muted);
+            }
+        }
+        & > :is(figure, section) {
+            position: relative;
+            display: grid;
+            align-content: start;
+            gap: 0.55rem;
+            min-width: 0;
+            padding: 0.7rem 1rem 0.9rem;
+            background: var(--card);
+            --surface: var(--card);
+            border: 1px solid var(--card-edge);
+            border-radius: 2px;
+            box-shadow: var(--lift), var(--card-shadow);
+            & > :is(h4, figcaption) {
+                display: flex;
+                align-items: baseline;
+                flex-wrap: wrap;
+                gap: 0.2rem 0.6rem;
+                margin: 0 -1rem 0.1rem;
+                padding: 0 1rem 0.45rem;
+                border-bottom: 2px solid var(--red-rule);
+                font: 700 0.95rem / 1.3 var(--sans);
+            }
+            & > :is(h4, figcaption) h4 {
+                font: inherit;
+            }
+            & > :is(h4, figcaption) small {
+                font: 400 0.7rem var(--mono);
+                color: var(--muted);
+            }
+            & > :is(h4, figcaption) output {
+                margin-left: auto;
+                font: 700 0.88rem var(--mono);
+            }
+            & > p {
+                font-size: 0.82rem;
+                line-height: 1.45;
+                color: var(--muted);
+            }
+        }
+        h5 {
+            display: flex;
+            justify-content: space-between;
+            gap: 0.5rem;
+            font: var(--label);
+            font-variant-caps: all-small-caps;
+            font-size: 0.84rem;
+            letter-spacing: 0.04em;
+            color: var(--muted);
+        }
+        h5 data {
+            font: 400 0.72rem var(--mono);
+            font-variant-caps: normal;
+            letter-spacing: 0;
+        }
+    }
+    #health {
+        border-top: 2px solid var(--red-rule);
+    }
+    #device {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding-top: 0.3rem;
+    }
+
+    /* The cards pack without holes: the notices stand beside two short cards, storage beside the two wide charts */
+    #notices {
+        grid-row: span 2;
+    }
+    :is(#growth, #stale-years) {
+        grid-column: span 2;
+    }
+    #storage {
+        grid-row: span 2;
+    }
+
+    /* Archive growth: the line of works held over the bars of works added, on one time axis */
+    #growth > section {
+        display: grid;
+        gap: 0.25rem;
+    }
+    #growth svg {
+        display: block;
+        width: 100%;
+        height: 5.5rem;
+        overflow: visible;
+    }
+    #growth polyline {
+        fill: none;
+        stroke: var(--bar);
+        stroke-width: 2;
+        vector-effect: non-scaling-stroke;
+        stroke-linejoin: round;
+    }
+    #growth polygon {
+        fill: color-mix(in srgb, var(--bar) 14%, transparent);
+    }
+    #growth line {
+        stroke: var(--rule);
+        stroke-width: 1;
+        vector-effect: non-scaling-stroke;
+    }
+
+    /* Bars that jump to the catalogue: months, years */
+    :is(#growth, #stale-years) ol {
+        display: flex;
+        align-items: stretch;
+        gap: 1px;
+        height: 6.5rem;
+        border-bottom: 1px solid var(--ink);
+        background: repeating-linear-gradient(180deg, var(--rule) 0 1px, transparent 1px 25%);
+        & > li {
+            flex: 1 1 0;
+            display: flex;
+            min-width: 0;
+        }
+        & button {
+            position: relative;
+            flex: 1;
+            min-width: 0;
+            min-height: 0;
+            padding: 0;
+            border: 0;
+            border-radius: 0;
+            background: transparent;
+            &::after {
+                content: "";
+                position: absolute;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                height: calc(var(--n) * 100%);
+                background: var(--bar);
+                border-radius: 2px 2px 0 0;
+            }
+            &:hover {
+                background: color-mix(in srgb, var(--ink) 4%, transparent);
+            }
+            &:is(:hover, :focus-visible)::after {
+                background: var(--rust);
+            }
+        }
+    }
+    #stale-years ol {
+        gap: 3px;
+        height: 8rem;
+    }
+    #stale-years ol button::after {
+        background: color-mix(in srgb, var(--o-unav) 80%, var(--card));
+    }
+    :is(#growth, #stale-years) p[aria-hidden] {
+        display: grid;
+        grid-template-columns: repeat(var(--bins), minmax(0, 1fr));
+        font: 0.64rem / 1 var(--mono);
+        color: var(--muted);
+        & span {
+            grid-row: 1;
+            grid-column-start: var(--c);
+            white-space: nowrap;
+        }
+    }
+    #stale-years > p:last-child {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.3rem 0.8rem;
+    }
+    #stale-years > p:last-child button {
+        min-height: 1.7rem;
+        padding: 0.15rem 0.5rem;
+        font-size: 0.78rem;
+    }
+
+    /* Rows of bars that jump to the catalogue: versions, storage */
+    :is(#churn, #storage) menu {
+        display: grid;
+        gap: 3px;
+    }
+    :is(#churn, #storage) button {
+        display: grid;
+        grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr) 4.6rem;
+        align-items: center;
+        justify-content: stretch;
+        gap: 0.5rem;
+        width: 100%;
+        min-height: 1.6rem;
+        padding: 0.1rem 0.2rem;
+        border: 0;
+        border-radius: 2px;
+        font: 400 0.82rem / 1.1 var(--sans);
+        text-align: left;
+        & > span:first-child {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        & > span:nth-child(2) {
+            position: relative;
+            height: 0.7rem;
+        }
+        & > span:nth-child(2)::after {
+            content: "";
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: max(2px, calc(var(--n) * 100%));
+            background: var(--bar);
+            border-radius: 0 3px 3px 0;
+        }
+        & data {
+            font-size: 0.74rem;
+            text-align: right;
+        }
+        &:hover {
+            background: color-mix(in srgb, var(--ink) 4%, transparent);
+        }
+        &:hover > span:nth-child(2)::after {
+            background: var(--rust);
+        }
+    }
+    :is(#scan, #sync, #storage-use) dl {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 0.25rem 0.8rem;
+        font-size: 0.84rem;
+        & dt {
+            color: var(--muted);
+        }
+        & dd {
+            margin: 0;
+            font-family: var(--mono);
+            font-size: 0.8rem;
+            text-align: right;
+            text-shadow: var(--ink-bleed);
+            overflow-wrap: anywhere;
+        }
+        & dd:is([data-status="errors"], [data-status="offline"]) {
+            color: var(--o-fail);
+            font-weight: 700;
+        }
+    }
+
+    /* Scan status */
+    #scan {
+        & > p:has(> mark) {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.5rem 0.8rem;
+        }
+        & mark {
+            justify-self: start;
+            font-size: 0.74rem;
+            --r: -3deg;
+        }
+        & mark + mark {
+            --r: 2deg;
+        }
+        & mark[data-status="running"] {
+            --c: var(--live-line);
+        }
+        & progress {
+            width: 100%;
+            height: 0.6rem;
+            accent-color: var(--live-line);
+        }
+        & > p[data-state="failed"] {
+            color: var(--o-fail);
+        }
+        & menu {
+            margin-top: 0.2rem;
+        }
+    }
+
+    /* The newest possible deletion notices */
+    #notices {
+        & ol {
+            display: grid;
+        }
+        & ol li {
+            border-bottom: 1px solid var(--rule);
+        }
+        & ol button {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            align-items: baseline;
+            justify-content: stretch;
+            gap: 0.1rem 0.6rem;
+            width: 100%;
+            min-height: 2rem;
+            padding: 0.3rem 0.2rem;
+            border: 0;
+            border-radius: 0;
+            white-space: normal;
+            text-align: left;
+            font: inherit;
+            &:hover {
+                background: color-mix(in srgb, var(--ink) 5%, transparent);
+            }
+            &:hover cite {
+                text-decoration: underline;
+                text-decoration-color: var(--rust);
+                text-underline-offset: 2px;
+            }
+        }
+        & cite {
+            font-weight: 600;
+            font-size: 0.86rem;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        & small {
+            grid-column: 1;
+            font: 0.7rem var(--mono);
+            color: var(--muted);
+        }
+        & time {
+            grid-row: 1;
+            grid-column: 2;
+            font-size: 0.72rem;
+            color: var(--muted);
+        }
+        & mark {
+            grid-row: 2;
+            grid-column: 2;
+            justify-self: end;
+            font-size: 0.52rem;
+            padding: 0.2em 0.35em 0.15em 0.45em;
+        }
+        & > menu {
+            justify-content: flex-start;
+        }
+    }
+
+    /* Changes and estimates: each row opens its quick view or filter */
+    #watch {
+        & menu {
+            display: grid;
+            gap: 0;
+        }
+        & li {
+            border-bottom: 1px solid var(--rule);
+        }
+        & button {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto auto;
+            grid-template-areas: "label count go" "note count go";
+            align-items: center;
+            justify-content: stretch;
+            gap: 0.05rem 0.7rem;
+            width: 100%;
+            min-height: 2.6rem;
+            padding: 0.35rem 0.2rem;
+            border: 0;
+            border-radius: 0;
+            text-align: left;
+            white-space: normal;
+            &:hover {
+                background: color-mix(in srgb, var(--ink) 5%, transparent);
+            }
+            &:hover > span {
+                text-decoration: underline;
+                text-decoration-color: var(--rust);
+                text-underline-offset: 2px;
+            }
+            & > span {
+                grid-area: label;
+                font: 600 0.86rem / 1.25 var(--sans);
+            }
+            & small {
+                grid-area: note;
+                font: 400 0.74rem / 1.3 var(--sans);
+                color: var(--muted);
+            }
+            & data {
+                grid-area: count;
+                font: 700 1rem var(--mono);
+            }
+            & svg {
+                grid-area: go;
+                width: 13px;
+                height: 13px;
+                color: var(--muted);
+                scale: -1 1;
+            }
+        }
+        & li:first-child data {
+            color: var(--rust);
+        }
+        & > p {
+            font-size: 0.76rem;
+        }
+    }
+
+    /* What needs backend work */
+    #backend {
+        background:
+            repeating-linear-gradient(
+                -45deg,
+                transparent 0 10px,
+                color-mix(in srgb, var(--violet) 6%, transparent) 10px 20px
+            ),
+            var(--card);
+        & ul {
+            display: grid;
+            gap: 0.6rem;
+        }
+        & li {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: 0.2rem 0.6rem;
+            align-items: start;
+        }
+        & strong {
+            font-size: 0.86rem;
+        }
+        & li > small {
+            grid-column: 1 / -1;
+            font-size: 0.78rem;
+            line-height: 1.4;
+            color: var(--muted);
+        }
+        & mark {
+            margin-top: 0.1rem;
+            font-size: 0.54rem;
+        }
+    }
+
+    /* This device: the copy of the index, and the way to start again from nothing */
+    :is(#sync, #storage-use) menu {
+        margin-top: 0.2rem;
+    }
+    /* Clear: an inline confirmation in the theme's confirm style */
+    #clear-confirm {
+        display: grid;
+        gap: 0.6rem;
+        padding: 0.7rem 0.85rem;
+        border-left: 4px solid var(--o-fail);
+        background: color-mix(in srgb, var(--o-fail) 9%, transparent);
+        &[hidden] {
+            display: none;
+        }
+        & p {
+            font-size: 0.84rem;
+        }
+    }
+
+    @media (max-width: 1199px) {
+        #health {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        #totals dd {
+            padding-inline: 0.7rem;
+            font-size: 1.12rem;
+        }
+        #totals dd small {
+            display: block;
+            margin: 0;
+        }
+        #totals dt {
+            padding-inline: 0.7rem;
+            font-size: 0.76rem;
+        }
+        #growth {
+            grid-column: 1 / -1;
+        }
+        #stale-years {
+            grid-column: auto;
+        }
+        #storage {
+            grid-row: auto;
+        }
+    }
+    @media (max-width: 760px) {
+        & > header {
+            padding: 0.4rem 0.6rem;
+        }
+        & > header > small {
+            display: none;
+        }
+        & > header > menu {
+            margin-left: auto;
+        }
+        :is(#health, #device) {
+            grid-template-columns: minmax(0, 1fr);
+            padding: 0.7rem 0.5rem;
+        }
+        /* Totals: a list of figures, the name on the left */
+        #totals {
+            grid-template-columns: minmax(0, 1fr) auto;
+            margin: 0.7rem 0.5rem 0.1rem;
+            padding: 0.4rem 0.2rem;
+        }
+        #totals :is(dd, dt) {
+            grid-row: auto;
+            padding: 0.3rem 0.8rem;
+            border-bottom: 1px solid var(--rule);
+        }
+        #totals :is(dd, dt):not(:first-of-type) {
+            border-left: 0;
+        }
+        #totals :is(dd, dt):nth-last-of-type(1) {
+            border-bottom: 0;
+        }
+        #totals dd {
+            font-size: 1.05rem;
+            text-align: right;
+        }
+        #totals dd small {
+            display: inline;
+            margin-left: 0.3rem;
+        }
+        #growth {
+            grid-column: auto;
+        }
+        #notices {
+            grid-row: auto;
+        }
+        :is(#churn, #storage) button {
+            grid-template-columns: minmax(0, 6.5rem) minmax(0, 1fr) 4rem;
+        }
+    }
+}
+
+/* Upload: AO3 HTML downloads go straight into the library, one row per file */
+#upload {
+    width: min(36rem, calc(100vw - 2rem));
+    max-height: min(42rem, calc(100dvh - 2rem));
+    padding: 0.7rem 1rem 1rem;
+    color: var(--ink);
+    background: var(--card);
+    --surface: var(--card);
+    border: 1px solid var(--card-edge);
+    border-radius: 2px;
+    box-shadow: var(--lift), var(--shadow-big);
+    &[open] {
+        display: grid;
+        align-content: start;
+        gap: 0.7rem;
+    }
+    &::backdrop {
+        background: var(--scrim);
+    }
+    & > header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6rem;
+        margin: 0 -1rem;
+        padding: 0 1rem 0.45rem;
+        border-bottom: 2px solid var(--red-rule);
+        & h2 {
+            font: 700 1rem / 1.3 var(--sans);
+        }
+    }
+    & > p {
+        font-size: 0.84rem;
+        line-height: 1.45;
+        color: var(--muted);
+    }
+    & > label {
+        color: var(--ink);
+        font-weight: 600;
+    }
+    & ol {
+        display: grid;
+        min-height: 0;
+        overflow: auto;
+        border-top: 1px solid var(--rule);
+    }
+    & li {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: baseline;
+        gap: 0.1rem 0.6rem;
+        padding: 0.35rem 0.2rem;
+        border-bottom: 1px solid var(--rule);
+    }
+    & li strong {
+        font: 600 0.86rem var(--mono);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    & li small {
+        grid-column: 1;
+        font-size: 0.76rem;
+        color: var(--muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    & li mark {
+        grid-row: 1;
+        grid-column: 2;
+        justify-self: end;
+        font-size: 0.56rem;
+    }
+    & li progress {
+        grid-column: 1 / -1;
+        width: 100%;
+        height: 0.5rem;
+        accent-color: var(--live-line);
+    }
+    /* Always in the dialog, so that screen readers hear the summary; it takes room only while it says something */
+    & > output {
+        font-size: 0.84rem;
+        color: var(--green);
+        &:empty {
+            position: absolute;
+        }
+    }
+}
+
+/* Slip: the tooltip for a chart mark */
+#slip {
+    position: fixed;
+    z-index: 40;
+    left: var(--x, 0);
+    top: var(--y, 0);
+    transform: translate(-50%, calc(-100% - 10px));
+    width: max-content;
+    max-width: min(19rem, calc(100vw - 1rem));
+    padding: 0.35rem 0.6rem 0.4rem;
+    color: var(--ink);
+    background: var(--side);
+    border: 1px solid var(--sheet-edge);
+    border-radius: 2px;
+    box-shadow: var(--shadow);
+    font: 500 0.8rem / 1.35 var(--sans);
+    pointer-events: none;
+    &[data-place="below"] {
+        transform: translate(-50%, 12px);
+    }
 }
 
 /* Said: what just happened to a work, with a way back */

@@ -1,3 +1,4 @@
+import { serverState } from "../lib/sync/sync";
 import { formatAge } from "../lib/wording";
 import { useApp } from "./app-context";
 import { useStore } from "./use-store";
@@ -6,7 +7,7 @@ import { useStore } from "./use-store";
 export function OfflineNotice() {
     const { sync, now } = useApp();
     const state = useStore(sync.syncStore);
-    if (state.status !== "ready" || state.online || state.refreshing) return null;
+    if (state.status !== "ready" || serverState(state) !== "offline") return null;
     return (
         <p id="offline" role="status">
             Can’t reach the library server. Showing the copy on this device

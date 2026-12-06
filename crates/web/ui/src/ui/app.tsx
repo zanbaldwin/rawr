@@ -1,8 +1,5 @@
 import { assertNever } from "../lib/result";
 import type { Route } from "../lib/route";
-import { AboutScreen } from "../screens/AboutScreen";
-import { StatsScreen } from "../screens/StatsScreen";
-import { UploadScreen } from "../screens/UploadScreen";
 import { useApp } from "./app-context";
 import { Banner } from "./banner";
 import { BootState } from "./boot-state";
@@ -11,6 +8,7 @@ import { ErrorBoundary } from "./error-boundary";
 import { OfflineNotice } from "./offline-notice";
 import { QueueView } from "./queue/queue-view";
 import { SaidProvider } from "./said";
+import { StatsView } from "./stats/stats-view";
 import { UpdateToast } from "./update-toast";
 import { useBodyState } from "./use-body-state";
 import { useStore } from "./use-store";
@@ -40,8 +38,6 @@ function layoutOf(route: Route): string {
         case "queue":
             return "queue";
         case "stats":
-        case "upload":
-        case "about":
         case "notfound":
             return "insights";
         default:
@@ -66,23 +62,7 @@ function View() {
         case "queue":
             return <QueueView catalogue={catalogue} />;
         case "stats":
-            return (
-                <section id="insights" aria-label="Stats">
-                    <StatsScreen library={library} />
-                </section>
-            );
-        case "upload":
-            return (
-                <section id="insights" aria-label="Upload">
-                    <UploadScreen />
-                </section>
-            );
-        case "about":
-            return (
-                <section id="insights" aria-label="About">
-                    <AboutScreen />
-                </section>
-            );
+            return <StatsView catalogue={catalogue} />;
         case "notfound":
             return (
                 <section id="insights" aria-label="Not found">

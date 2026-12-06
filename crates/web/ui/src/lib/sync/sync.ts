@@ -28,6 +28,14 @@ export interface SyncState {
     error: string | null;
 }
 
+/** `checking`: not asked yet on this visit, or asking now. `offline`: the last request did not reach the server. */
+export type ServerState = "reachable" | "checking" | "offline";
+
+export function serverState({ online, refreshing, status }: SyncState): ServerState {
+    if (online) return "reachable";
+    return refreshing || status === "booting" ? "checking" : "offline";
+}
+
 const INITIAL: SyncState = {
     status: "booting",
     refreshing: false,

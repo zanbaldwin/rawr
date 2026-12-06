@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isoToDays } from "./days";
-import { callMark, formatGap, formatRange, plural, shortFandoms } from "./wording";
+import { callMark, describeUploads, formatDuration, formatGap, formatRange, plural, shortFandoms } from "./wording";
 
 // The helpers format numbers and months in the runtime's default locale, so the expectations do too.
 const number = (value: number) => new Intl.NumberFormat().format(value);
@@ -62,5 +62,29 @@ describe("wording", () => {
         expect(plural(1, "work")).toBe("1 work");
         expect(plural(2, "work")).toBe("2 works");
         expect(plural(2, "series", "series")).toBe("2 series");
+    });
+
+    it("says how long a scan took", () => {
+        expect(formatDuration(12.4)).toBe("12 s");
+        expect(formatDuration(263)).toBe("4 min 23 s");
+        expect(formatDuration(3_900)).toBe("1 h 5 min");
+    });
+
+    it("sums up a run of uploads, a failed request as failed", () => {
+        const work = {
+            work_id: 900_000_001,
+            title: "A Work",
+            hash: "00000001",
+            path: "a.epub",
+            size: 1,
+            compression: "none",
+        };
+        expect(
+            describeUploads([
+                { name: "a.html", state: { kind: "done", outcome: { status: "added", work } } },
+                { name: "b.html", state: { kind: "done", outcome: { status: "added", work } } },
+                { name: "c.html", state: { kind: "failed", failure: { kind: "offline" } } },
+            ]),
+        ).toBe("3 files: 2 added, 1 failed.");
     });
 });

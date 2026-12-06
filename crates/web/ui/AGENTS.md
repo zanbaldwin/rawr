@@ -121,27 +121,42 @@ A layer can import only from the layers below it.
 | `ui/entry/get-work.tsx`            | Download EPUB and Export to target, for the entry and the queue.                     |
 | `ui/queue/`                        | The queue view: the line-up, the choice and the comparison.                          |
 | `ui/use-fold.ts`                   | A side sheet that folds into a rail: the filters and the line-up.                    |
+| `lib/health/health.ts`             | The archive's health for the Stats page, from the catalogue alone.                   |
+| `lib/scan.ts`                      | The library scan: starts one, follows it while it runs, asks for a sync.             |
+| `lib/upload.ts`                    | Uploads, two at a time, and a sync when one changed the library.                     |
+| `lib/platform/upload.ts`           | The upload adapter: one XHR per file, for its progress events.                       |
+| `lib/platform/device-storage.ts`   | The browser storage used on this device, and Clear cache and refetch.                |
+| `ui/stats/`                        | The Stats view: totals, Health, the scan, this device, the upload dialog.            |
+| `ui/status-line.tsx`               | A view's one live region, for what its last command came to.                         |
 
-The read log's writes (`reads.record`, `reads.undo`) also return an `ApiResult`; nothing in the client throws.
+The read log's writes (`reads.record`, `reads.undo`) and the upload adapter also return an `ApiResult`; nothing in
+the client throws.
+
+Each bar and row of Health carries the catalogue state that shows its works (`Tally` in `lib/health/health.ts`). Health
+counts hidden works too, so each state shows them. A press writes that state to the address with `catalogueHash`, so
+the catalogue shows the works that the bar counts.
+
+Whether the server answers is `serverState` (`lib/sync/sync.ts`): `reachable`, `checking` (not asked yet on this
+visit, or asking now) or `offline`. Every control that needs the server reads it; none decides on its own.
+
+A view says what a command came to in its own status line (`useStatusLine`), one live region per view. A line that
+must outlive the view, such as a scan that ends after you leave, goes to the app-level said (`useSay`).
 
 Commands in the UI are functional updates (`Update` in `ui/catalogue/use-catalogue-state.ts`). They change the
 latest state in the address, not the state that a deferred render shows.
 
 ### 4.5 Routes
 
-| Hash        | View                                                |
-| ----------- | --------------------------------------------------- |
-| `#/`        | The catalogue. Its query holds the catalogue state. |
-| `#/queue`   | The queue. Its query keeps the catalogue state.     |
-| `#/stats`   | Stats (the old screen).                             |
-| `#/upload`  | Upload (the old screen).                            |
-| `#/about`   | About (the old screen).                             |
-| `work=<id>` | The entry drawer for one work, over either view.    |
+| Hash        | View                                                            |
+| ----------- | --------------------------------------------------------------- |
+| `#/`        | The catalogue. Its query holds the catalogue state.             |
+| `#/queue`   | The queue. Its query keeps the catalogue state.                 |
+| `#/stats`   | Stats: the totals, Health, this device and sync.                |
+| `upload=1`  | The upload dialog, over Stats.                                  |
+| `work=<id>` | The entry drawer for one work, over the catalogue or the queue. |
 
-The old address `#/works/<id>` opens that entry over the catalogue.
-
-Planned in a later step: one Stats view that holds Health, the device and sync panel and upload. `#/upload` and
-`#/about` then open Stats.
+Old addresses: `#/works/<id>` opens that entry over the catalogue, `#/upload` opens Stats with the upload dialog, and
+`#/about` opens Stats.
 
 ## 5. Markup and style
 

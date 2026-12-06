@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { parseHash, redirectOf, routeToHash, viewHash } from "./route";
+import { parseHash, redirectOf, routeToHash, uploadOpen, viewHash } from "./route";
 
 describe("parseHash", () => {
     it("parses the routes", () => {
         expect(parseHash("").route).toEqual({ name: "catalogue" });
         expect(parseHash("#/").route).toEqual({ name: "catalogue" });
-        expect(parseHash("#/upload").route).toEqual({ name: "upload" });
         expect(parseHash("#/stats").route).toEqual({ name: "stats" });
-        expect(parseHash("#/about").route).toEqual({ name: "about" });
         expect(parseHash("#/queue").route).toEqual({ name: "queue" });
     });
 
@@ -19,7 +17,7 @@ describe("parseHash", () => {
     });
 
     it("never throws on junk", () => {
-        for (const junk of ["#/works/12", "#/nope", "#/upload/extra", "#/%%%", "#/constructor", "#/__proto__"]) {
+        for (const junk of ["#/works/12", "#/nope", "#/stats/extra", "#/%%%", "#/constructor", "#/__proto__"]) {
             expect(parseHash(junk).route.name).toBe("notfound");
         }
     });
@@ -48,6 +46,13 @@ describe("viewHash", () => {
 describe("redirectOf", () => {
     it("sends an old work link to its entry over the catalogue", () => {
         expect(redirectOf("#/works/12345")).toBe("#/?work=12345");
+    });
+
+    it("sends the old Upload and About addresses to Stats, Upload with its dialog open", () => {
+        expect(redirectOf("#/upload")).toBe("#/stats?upload=1");
+        expect(uploadOpen(parseHash(redirectOf("#/upload")!))).toBe(true);
+        expect(redirectOf("#/about")).toBe("#/stats");
+        expect(uploadOpen(parseHash("#/stats"))).toBe(false);
     });
 
     it("leaves every other address alone", () => {

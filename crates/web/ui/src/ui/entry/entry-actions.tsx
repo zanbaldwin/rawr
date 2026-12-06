@@ -2,6 +2,7 @@ import type { ReadEventDto } from "@rawr/types/ReadEventDto";
 import { useState } from "react";
 import type { Work } from "../../lib/catalogue/work";
 import { dayToIso, isoToDays } from "../../lib/days";
+import { serverState } from "../../lib/sync/sync";
 import { describeFailure, formatDay } from "../../lib/wording";
 import { useApp } from "../app-context";
 import { Icon } from "../icon";
@@ -14,14 +15,14 @@ import { GetWork, NEEDS_SERVER, useExport } from "./get-work";
 export function EntryActions({ work }: { work: Work }) {
     const { reads, sync, todayStore } = useApp();
     const say = useSay();
-    const { online } = useStore(sync.syncStore);
+    const server = serverState(useStore(sync.syncStore));
     const today = dayToIso(useStore(todayStore));
     const [busy, setBusy] = useState(false);
     const { exporting, exportWork } = useExport();
     const [outcome, setOutcome] = useState<Outcome | null>(null);
     const [date, setDate] = useState(today);
     const [chapterUpdate, setChapterUpdate] = useState(false);
-    const unavailable = !online || busy || exporting;
+    const unavailable = server !== "reachable" || busy || exporting;
 
     const undoRead = async (event: ReadEventDto) => {
         const result = await reads.undo(event);
@@ -61,7 +62,7 @@ export function EntryActions({ work }: { work: Work }) {
                         className="quiet"
                         type="button"
                         disabled={unavailable}
-                        title={online ? undefined : NEEDS_SERVER}
+                        title={server === "reachable" ? undefined : NEEDS_SERVER}
                         onClick={() => void markRead()}
                     >
                         <Icon name="check" />
@@ -83,7 +84,7 @@ export function EntryActions({ work }: { work: Work }) {
                     New chapter only
                 </label>
             </fieldset>
-            {!online && <small>Downloading, exporting and marking as read need the library server.</small>}
+            {server === "offline" && <small>Downloading, exporting and marking as read need the library server.</small>}
         </footer>
     );
 }

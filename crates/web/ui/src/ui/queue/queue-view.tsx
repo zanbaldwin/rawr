@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { flushSync } from "react-dom";
 import type { Catalogue } from "../../lib/catalogue/catalogue";
 import type { Work } from "../../lib/catalogue/work";
@@ -9,9 +9,9 @@ import { useApp } from "../app-context";
 import { useCatalogueKeys } from "../catalogue/use-catalogue-keys";
 import { useCatalogueState } from "../catalogue/use-catalogue-state";
 import { Entry } from "../entry/entry";
-import type { Outcome } from "../entry/get-work";
 import { useExport } from "../entry/get-work";
 import { Icon } from "../icon";
+import { StatusLine, useStatusLine } from "../status-line";
 import { useBodyState } from "../use-body-state";
 import { useFold } from "../use-fold";
 import { useStore } from "../use-store";
@@ -48,15 +48,6 @@ export interface QueueCommands {
     export: (work: Work) => void;
 }
 
-/** A line about what just happened in the queue. Each has its own number, so that the same words twice are said
- * twice. */
-interface Said extends Outcome {
-    serial: number;
-}
-
-/** How long a line about what just happened stays. */
-const SAID_MS = 7_000;
-
 /** The works of `ids` that the library holds, in that order. */
 function worksOf(catalogue: Catalogue, ids: readonly number[]): Work[] {
     return ids.flatMap((id) => {
@@ -72,7 +63,7 @@ export function QueueView({ catalogue }: { catalogue: Catalogue }) {
     const { queue, hidden, chosen } = useStore(session.sessionStore);
     const [fold, setFold] = useFold("lineup");
     const [asking, setAsking] = useState(false);
-    const [said, setSaid] = useState<Said | null>(null);
+    const { line, report } = useStatusLine();
     const { exporting, exportWork } = useExport();
     const candidates = worksOf(catalogue, queue);
     const hiddenWorks = worksOf(catalogue, hidden);
@@ -84,14 +75,6 @@ export function QueueView({ catalogue }: { catalogue: Catalogue }) {
     useBodyState("lineup", fold);
     useBodyState("detail", entryRow === null ? "closed" : "open");
     useTitle(entryRow === null ? "Considering: rawr" : `${catalogue.library.title[entryRow]}: rawr`);
-    useEffect(() => {
-        if (said === null) return;
-        const timer = setTimeout(() => setSaid(null), SAID_MS);
-        return () => clearTimeout(timer);
-    }, [said]);
-
-    const say = (text: string, failed = false) =>
-        setSaid((before) => ({ text, failed, serial: (before?.serial ?? 0) + 1 }));
     const show = (id: number | null, replace = false) =>
         router.navigate(viewHash(router.routeStore.get(), "queue", id), { replace });
     const back = () => router.navigate(viewHash(router.routeStore.get(), "catalogue"));
@@ -108,7 +91,7 @@ export function QueueView({ catalogue }: { catalogue: Catalogue }) {
         flushSync(() => {
             session.reset();
             setAsking(false);
-            say("The queue is empty and every hidden work is back.");
+            report("The queue is empty and every hidden work is back.");
         });
         document.getElementById("queue-back")?.focus();
     };
@@ -137,7 +120,7 @@ export function QueueView({ catalogue }: { catalogue: Catalogue }) {
             flushSync(() => session.move(id, position));
             const { queue: moved } = session.sessionStore.get();
             const title = candidates.find((work) => work.id === id)?.title;
-            if (title !== undefined) say(`Moved ${title} to place ${moved.indexOf(id) + 1} of ${moved.length}.`);
+            if (title !== undefined) report(`Moved ${title} to place ${moved.indexOf(id) + 1} of ${moved.length}.`);
         },
         step(work, step, from, area) {
             commands.moveTo(work.id, session.sessionStore.get().queue.indexOf(work.id) + step);
@@ -149,7 +132,7 @@ export function QueueView({ catalogue }: { catalogue: Catalogue }) {
             const neighbour = before[at + 1] ?? before[at - 1];
             flushSync(() => {
                 session.remove(work.id);
-                say(`Removed ${work.title} from the queue.`);
+                report(`Removed ${work.title} from the queue.`);
             });
             const next = neighbour === undefined ? null : document.getElementById(titleId(area, neighbour));
             (next ?? document.getElementById("queue-back"))?.focus();
@@ -160,7 +143,7 @@ export function QueueView({ catalogue }: { catalogue: Catalogue }) {
             if (choosing) document.querySelector<HTMLElement>("#choice a")?.focus();
         },
         export(work) {
-            void exportWork(work).then((outcome) => say(outcome.text, outcome.failed));
+            void exportWork(work).then((outcome) => report(outcome.text, outcome.failed));
         },
     };
 
@@ -172,10 +155,7 @@ export function QueueView({ catalogue }: { catalogue: Catalogue }) {
                     <p id="queue-count">
                         <Count candidates={candidates.length} hidden={hiddenWorks.length} />
                     </p>
-                    {/* The queue's one live region: always in the page, empty when there is nothing to say. */}
-                    <output id="queue-say" aria-live="polite" data-state={said?.failed ? "failed" : undefined}>
-                        {said && <span key={said.serial}>{said.text}</span>}
-                    </output>
+                    <StatusLine id="queue-say" line={line} />
                     <p>
                         <Icon name="pending" />
                         The queue and the hidden works last until you close this tab.

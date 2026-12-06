@@ -2,6 +2,8 @@
 // outcome is a value: the page says what happened instead of catching.
 
 import type { ExportResponse } from "@rawr/types/ExportResponse";
+import type { ScanStatusDto } from "@rawr/types/ScanStatusDto";
+import type { StorageStatsDto } from "@rawr/types/StorageStatsDto";
 import type { WorkDetail } from "@rawr/types/WorkDetail";
 import type { Fetch } from "../fetch";
 
@@ -14,6 +16,12 @@ export interface Api {
     work: (id: number) => Promise<ApiResult<WorkDetail>>;
     /** Writes one version to the export target. */
     exportVersion: (cid: string) => Promise<ApiResult<ExportResponse>>;
+    /** The library scan that runs, or the last one. */
+    scan: () => Promise<ApiResult<ScanStatusDto>>;
+    /** Starts a scan of the library storage, or joins the one that runs. */
+    startScan: () => Promise<ApiResult<ScanStatusDto>>;
+    /** The library's sizes in bytes, which the index does not hold. */
+    storage: () => Promise<ApiResult<StorageStatsDto>>;
 }
 
 /** The immutable download address of one version, by its content hash. */
@@ -44,5 +52,8 @@ export function createApi(fetchImpl: Fetch): Api {
     return {
         work: (id) => call(`/api/v1/works/${id}`, {}),
         exportVersion: (cid) => call(`/api/v1/versions/${cid}/export`, { method: "POST" }),
+        scan: () => call("/api/v1/scan", {}),
+        startScan: () => call("/api/v1/scan", { method: "POST" }),
+        storage: () => call("/api/v1/stats", {}),
     };
 }

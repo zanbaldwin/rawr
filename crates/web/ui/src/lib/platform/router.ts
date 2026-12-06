@@ -26,5 +26,6 @@ export function createHashRouter(): Router {
                 window.location.hash = hash;
             }
         },
+        back: () => history.back(),
     };
 }

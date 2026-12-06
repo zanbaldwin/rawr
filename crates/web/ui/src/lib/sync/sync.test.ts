@@ -3,7 +3,7 @@ import { decode, SCHEMA } from "../library/decode";
 import { syntheticIndex } from "../library/fixture";
 import { createMemoryCache } from "./cache";
 import type { SyncDeps } from "./sync";
-import { createSync } from "./sync";
+import { createSync, serverState } from "./sync";
 
 interface FakeResponseInit {
     status: number;
@@ -161,5 +161,19 @@ describe("sync engine", () => {
         h.clock.now += 120_000;
         await sync.revalidate();
         expect(h.calls[2]?.cache).toBe("no-store");
+    });
+});
+
+describe("serverState", () => {
+    it("is checking until the first request of a visit answers, then reachable or offline", async () => {
+        const { deps, respond } = harness([new TypeError("Failed to fetch")]);
+        const sync = createSync(deps);
+        expect(serverState(sync.syncStore.get())).toBe("checking");
+        await sync.boot();
+        await sync.revalidate();
+        expect(serverState(sync.syncStore.get())).toBe("offline");
+        respond({ status: 200, etag: '"e1"', body: indexBody() });
+        await sync.refresh();
+        expect(serverState(sync.syncStore.get())).toBe("reachable");
     });
 });

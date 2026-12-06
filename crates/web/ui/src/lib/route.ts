@@ -5,13 +5,7 @@
 import { assertNever } from "./result";
 import type { Readable } from "./store";
 
-export type Route =
-    | { name: "catalogue" }
-    | { name: "queue" }
-    | { name: "upload" }
-    | { name: "stats" }
-    | { name: "about" }
-    | { name: "notfound" };
+export type Route = { name: "catalogue" } | { name: "queue" } | { name: "stats" } | { name: "notfound" };
 
 export interface RouteState {
     route: Route;
@@ -22,13 +16,13 @@ export interface Router {
     routeStore: Readable<RouteState>;
     /** `replace` changes the current history entry instead of adding one. */
     navigate: (hash: string, options?: { replace?: boolean }) => void;
+    /** Goes back one history entry. */
+    back: () => void;
 }
 
 const SINGLE = new Map<string, Route>([
     ["queue", { name: "queue" }],
-    ["upload", { name: "upload" }],
     ["stats", { name: "stats" }],
-    ["about", { name: "about" }],
 ]);
 
 function split(hash: string): { segments: string[]; params: URLSearchParams } {
@@ -45,9 +39,12 @@ export function parseHash(hash: string): RouteState {
     return { route: single ?? { name: "notfound" }, params };
 }
 
-/** The address an old link now has: `#/works/<id>` opens that entry over the catalogue. */
+/** The address an old link now has: `#/works/<id>` opens that entry over the catalogue, `#/upload` and `#/about` open
+ * Stats (`#/upload` with the upload dialog open). */
 export function redirectOf(hash: string): string | null {
     const { segments } = split(hash);
+    if (segments.length === 1 && segments[0] === "upload") return statsHash(true);
+    if (segments.length === 1 && segments[0] === "about") return statsHash(false);
     const id = Number(segments[1]);
     if (segments.length !== 2 || segments[0] !== "works" || !Number.isSafeInteger(id) || id <= 0) return null;
     return `#/?work=${id}`;
@@ -74,6 +71,15 @@ export function viewHash(from: RouteState, view: "catalogue" | "queue", work: nu
     return routeToHash({ name: view }, params);
 }
 
+/** Stats, with the upload dialog open or not. */
+export function statsHash(upload: boolean): string {
+    return routeToHash({ name: "stats" }, upload ? new URLSearchParams({ upload: "1" }) : undefined);
+}
+
+export function uploadOpen({ route, params }: RouteState): boolean {
+    return route.name === "stats" && params.get("upload") === "1";
+}
+
 export function routeToHash(route: Route, params?: URLSearchParams): string {
     const query = params && params.size > 0 ? `?${params.toString()}` : "";
     switch (route.name) {
@@ -81,12 +87,8 @@ export function routeToHash(route: Route, params?: URLSearchParams): string {
             return `#/${query}`;
         case "queue":
             return `#/queue${query}`;
-        case "upload":
-            return "#/upload";
         case "stats":
-            return "#/stats";
-        case "about":
-            return "#/about";
+            return `#/stats${query}`;
         case "notfound":
             return "#/404";
         default:

@@ -7,8 +7,13 @@ import type { Day } from "../days";
 /** A work in progress with no update for longer than this is stale. */
 const STALE_DAYS = 730;
 
+/** The day before which a work in progress with no update is stale. */
+export function staleBefore(today: Day): Day {
+    return today - STALE_DAYS;
+}
+
 export function isStale(updated: Day, today: Day): boolean {
-    return updated < today - STALE_DAYS;
+    return updated < staleBefore(today);
 }
 
 /** One known state of a work: on this day it had this many chapters. */

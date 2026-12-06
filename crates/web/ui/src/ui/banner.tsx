@@ -10,8 +10,6 @@ import { useStore } from "./use-store";
 const SECTIONS: readonly { href: string; label: string; route: Route["name"] }[] = [
     { href: "#/", label: "Library", route: "catalogue" },
     { href: "#/stats", label: "Stats", route: "stats" },
-    { href: "#/upload", label: "Upload", route: "upload" },
-    { href: "#/about", label: "About", route: "about" },
 ];
 
 export function Banner() {

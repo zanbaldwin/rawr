@@ -18,6 +18,9 @@ use rawr_output::{IntoLines, Line, Loudness, PALETTE, Piece, Pipe, PrintingOutpu
 use std::process::ExitCode;
 use std::sync::Arc;
 
+#[global_allocator]
+static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
+
 #[tokio::main]
 async fn main() -> Result<ExitCode> {
     let cli = Cli::parse();

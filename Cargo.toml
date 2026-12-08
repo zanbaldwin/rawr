@@ -62,6 +62,7 @@ sqlx = { version = "^0.9.0", default-features = false }
 tempfile = "^3.25"
 tendril = "^0.5.0"
 time = "^0.3.47"
+tikv-jemallocator = "^0.8.0"
 tokio = { version = "^1.52", default-features = false }
 tokio-util = { version = "^0.7", default-features = false }
 tracing = "^0.1.0"
@@ -123,6 +124,7 @@ rawr-render = { workspace = true, optional = true }
 rawr-storage = { workspace = true }
 rawr-web = { workspace = true, optional = true }
 similar = { workspace = true }
+tikv-jemallocator = { workspace = true }
 time = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "fs"] }
 tokio-util = { workspace = true, features = ["compat"] }

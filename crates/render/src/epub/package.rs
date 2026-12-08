@@ -264,9 +264,9 @@ mod tests {
         let bytes = written(&package(None));
         let mut archive = ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
         let first = archive.by_index(0).unwrap();
-        assert_eq!(first.name(), "mimetype");
+        assert_eq!(first.name().unwrap(), "mimetype");
         assert_eq!(first.compression(), CompressionMethod::Stored);
-        assert!(first.extra_data().is_none_or(<[u8]>::is_empty));
+        assert!(first.extra_data().is_none_or(|data| data.is_empty()));
         assert_eq!(&bytes[30..38], b"mimetype");
         assert_eq!(&bytes[38..58], b"application/epub+zip");
     }
@@ -275,7 +275,7 @@ mod tests {
     fn archive_contains_all_parts() {
         let bytes = written(&package(None));
         let archive = ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
-        let names: Vec<_> = archive.file_names().collect();
+        let names: Vec<_> = archive.file_names().map(|n| n.unwrap()).collect();
         for name in [
             "META-INF/container.xml",
             "OEBPS/content.opf",
@@ -286,7 +286,7 @@ mod tests {
             "OEBPS/chapter_0001.xhtml",
             "OEBPS/chapter_0002.xhtml",
         ] {
-            assert!(names.contains(&name), "missing {name}");
+            assert!(names.iter().any(|n| n == name), "missing {name}");
         }
     }
 

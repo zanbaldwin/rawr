@@ -64,6 +64,7 @@ impl LocalBackend {
         } else {
             exn::bail!(ErrorKind::PermissionDenied(root_str.to_string()));
         }
+        opendal::install_default();
         let builder = Fs::default().root(root_str);
         let operator =
             Operator::new(builder).map_err(|e| ErrorKind::BackendError(e.to_string()))?.layer(RetryLayer::default());

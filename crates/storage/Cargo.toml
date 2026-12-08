@@ -11,7 +11,7 @@ version.workspace = true
 default = ["mock", "s3"]
 # Feature intended for use in other crates' dev dependencies.
 mock = ["opendal/services-memory"]
-s3 = ["opendal/services-s3", "opendal/reqwest-rustls-tls", "opendal/layers-concurrent-limit"]
+s3 = ["opendal/services-s3", "opendal/http-transport-reqwest", "opendal/reqsign-rustcrypto", "opendal/layers-concurrent-limit"]
 
 [dependencies]
 async-stream = { workspace = true }

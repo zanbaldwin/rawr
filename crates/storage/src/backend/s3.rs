@@ -80,6 +80,7 @@ impl S3Backend {
             builder = builder.root(root.as_str());
         }
 
+        opendal::install_default();
         let operator = Operator::new(builder)
             .map_err(|e| ErrorKind::BackendError(e.to_string()))?
             .layer(RetryLayer::default().with_max_times(4))

@@ -4801,7 +4801,8 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vite-chunks"
-version = "0.3.0"
+version = "1.0.0"
+source = "git+https://github.com/zanbaldwin/vite-chunks-rs?tag=1.0.0#bc0e3927cf2ee7576633e927bf8bb9f94057434d"
 dependencies = [
  "serde",
  "serde_json",

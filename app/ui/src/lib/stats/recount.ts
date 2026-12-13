@@ -6,8 +6,8 @@
 // catalogue's counts.
 
 import type { Facet } from "../catalogue/facets";
-import type { ChartColumns, PickChart, PickKey, RangeChart, YearOf } from "./charts";
-import { PICK_KEYS, YEARS_OF } from "./charts";
+import type { ChartColumns, PickChart, PickKey, RangeChart } from "./charts";
+import { PICK_KEYS } from "./charts";
 import type { ChartSelection, Span } from "./selection";
 
 /** The library as the charts count it, with nothing chosen. */
@@ -19,7 +19,7 @@ export interface ChartLibrary {
     visible: number;
     /** By bin: the works in it. */
     length: Uint32Array;
-    years: Readonly<Record<YearOf, Uint32Array>>;
+    year: Uint32Array;
     picks: Readonly<Record<PickKey, Uint32Array>>;
 }
 
@@ -63,9 +63,7 @@ export function countLibrary(columns: ChartColumns, hidden: Uint8Array): ChartLi
         return tally;
     };
     const length = tallyOf(columns.length.bins, addRange(columns.length));
-    const years = Object.fromEntries(
-        YEARS_OF.map((yearOf) => [yearOf, tallyOf(columns.years[yearOf].bins, addRange(columns.years[yearOf]))]),
-    ) as Record<YearOf, Uint32Array>;
+    const year = tallyOf(columns.year.bins, addRange(columns.year));
     const picks = byPick((key) => tallyOf(columns.picks[key].bins.length, addPick(columns.picks[key])));
     let visible = 0;
     for (let row = 0; row < hidden.length; row++) {
@@ -73,7 +71,7 @@ export function countLibrary(columns: ChartColumns, hidden: Uint8Array): ChartLi
         visible++;
         for (const { tally, add } of counted) add(tally, row);
     }
-    return { columns, hidden, visible, length, years, picks };
+    return { columns, hidden, visible, length, year, picks };
 }
 
 interface Counted {
@@ -132,7 +130,7 @@ function pickCounted(chart: PickChart, keys: ReadonlySet<string>): Counted {
 
 export function recount({ columns, hidden }: ChartLibrary, selection: ChartSelection): Recount {
     const length = rangeCounted(columns.length, selection.length);
-    const year = rangeCounted(columns.years[selection.yearOf], selection.year);
+    const year = rangeCounted(columns.year, selection.year);
     const picks = byPick((key) => pickCounted(columns.picks[key], selection.picked[key]));
     const charts = [length, year, ...Object.values(picks)];
     const filters = charts.flatMap((chart) => (chart.passes ? [{ chart, passes: chart.passes }] : []));

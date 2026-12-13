@@ -41,9 +41,3 @@ export function yearOf(day: Day): number {
 export function startOfYear(year: number): Day {
     return Date.UTC(year, 0, 1) / DAY_MS;
 }
-
-/** The first day of the month that a day falls in, `months` months later. */
-export function startOfMonth(day: Day, months = 0): Day {
-    const date = new Date(day * DAY_MS);
-    return Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, 1) / DAY_MS;
-}

@@ -53,10 +53,10 @@ export function LibrarySection({ catalogue, report }: { catalogue: Catalogue; re
             <section id="charts" aria-label="Linked charts: a choice in one chart filters the others">
                 <LengthChart chart={columns.length} matching={counts.length} library={library.length} {...shared} />
                 <YearChart
-                    facet={catalogue.facets[selection.yearOf]}
-                    chart={columns.years[selection.yearOf]}
+                    facet={catalogue.facets.published}
+                    chart={columns.year}
                     matching={counts.year}
-                    library={library.years[selection.yearOf]}
+                    library={library.year}
                     {...shared}
                 />
                 <RatingChart

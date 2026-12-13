@@ -80,11 +80,6 @@ export function formatMonth(day: Day): string {
     return MONTH.format(dateOf(day));
 }
 
-/** "June 2024". */
-export function formatLongMonth(day: Day): string {
-    return LONG_MONTH.format(dateOf(day));
-}
-
 export function formatYear(day: Day): string {
     return String(dateOf(day).getUTCFullYear());
 }

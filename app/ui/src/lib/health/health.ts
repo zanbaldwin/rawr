@@ -12,7 +12,7 @@ import type { CatalogueState, Sort } from "../catalogue/query";
 import { countMatches, DEFAULT_STATE, setChoice } from "../catalogue/query";
 import { READ_STATES, STATUSES } from "../catalogue/work-states";
 import type { Day } from "../days";
-import { startOfMonth, startOfYear, yearOf } from "../days";
+import { startOfYear, yearOf } from "../days";
 
 /** A count, and the catalogue state that shows the works it counts. */
 export interface Tally {
@@ -28,17 +28,9 @@ export interface Totals {
     authors: number;
 }
 
-export const WATCH_KEYS = ["likely", "recent", "added", "changed"] as const;
-/** `likely`: an estimate. `recent`: updated on AO3 lately, by the copy's own date. `added`: landed in rawr lately.
- * `changed`: a held work landed again lately. */
+export const WATCH_KEYS = ["likely", "recent"] as const;
+/** `likely`: an estimate. `recent`: updated on AO3 lately, by the copy's own date. */
 export type WatchKey = (typeof WATCH_KEYS)[number];
-
-export interface Month extends Tally {
-    /** The month's first day. */
-    start: Day;
-    /** Works held at the month's end. */
-    held: number;
-}
 
 interface StaleYear extends Tally {
     year: number;
@@ -74,8 +66,6 @@ export interface Health {
         /** Works with more than one version. */
         several: number;
     };
-    /** From the month the first work landed to this month. */
-    months: readonly Month[];
     stale: {
         /** The quick view of every stale work in progress. */
         all: Tally;
@@ -104,7 +94,7 @@ function presetState(key: Preset["key"]): CatalogueState {
 }
 
 export function buildHealth(catalogue: Catalogue): Health {
-    const { library, addedDays, states, facets, today } = catalogue;
+    const { library, states, facets } = catalogue;
     const { count } = library;
     // The states show hidden works: no row needs marking.
     const unmarked = new Uint8Array(count);
@@ -141,8 +131,6 @@ export function buildHealth(catalogue: Catalogue): Health {
         watch: {
             likely: tally(presetState("likely")),
             recent: tally(presetState("recent")),
-            added: tally(including("archive", ["recent"], "added")),
-            changed: tally(including("archive", ["changed"], "added")),
         },
         churn: {
             bars: versionsFacet.values.map((value, index) => ({
@@ -152,37 +140,9 @@ export function buildHealth(catalogue: Catalogue): Health {
             })),
             several,
         },
-        months: monthsOf(addedDays, today),
         stale: { all: tally(presetState("stale")), ...staleYearsOf(catalogue) },
         byFandom: byFandomOf(catalogue),
     };
-}
-
-function monthsOf(addedDays: Int32Array, today: Day): Month[] {
-    if (addedDays.length === 0) return [];
-    const first = startOfMonth(addedDays.reduce((a, b) => Math.min(a, b)));
-    const last = Math.max(
-        today,
-        addedDays.reduce((a, b) => Math.max(a, b)),
-    );
-    const at = new Map<Day, number>();
-    for (let start = first; start <= last; start = startOfMonth(start, 1)) at.set(start, at.size);
-    const perMonth = new Uint32Array(at.size);
-    for (const day of addedDays) {
-        const index = at.get(startOfMonth(day))!;
-        perMonth[index] = perMonth[index]! + 1;
-    }
-    let held = 0;
-    return Array.from(at.keys(), (start, index) => {
-        const added = perMonth[index]!;
-        held += added;
-        return {
-            start,
-            count: added,
-            held,
-            state: { ...ARCHIVE, ranges: { added: { from: start, to: startOfMonth(start, 1) } }, sort: "added" },
-        };
-    });
 }
 
 function staleYearsOf({ library, states, today }: Catalogue): Omit<Health["stale"], "all"> {

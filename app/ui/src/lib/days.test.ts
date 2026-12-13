@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayOfSeconds, dayToIso, isoToDays, localToday, parseDay, startOfMonth, startOfYear, yearOf } from "./days";
+import { dayOfSeconds, dayToIso, isoToDays, localToday, parseDay, startOfYear, yearOf } from "./days";
 
 describe("days", () => {
     it("converts ISO dates to wire days and back", () => {
@@ -24,9 +24,7 @@ describe("days", () => {
         expect(dayOfSeconds(86_400)).toBe(1);
     });
 
-    it("finds the start of a month and of a year, across the year's end", () => {
-        expect(startOfMonth(isoToDays("2025-12-31"))).toBe(isoToDays("2025-12-01"));
-        expect(startOfMonth(isoToDays("2025-12-31"), 1)).toBe(isoToDays("2026-01-01"));
+    it("finds the year of a day and the start of a year, across the year's end", () => {
         expect(yearOf(isoToDays("2025-12-31"))).toBe(2025);
         expect(startOfYear(2026)).toBe(isoToDays("2026-01-01"));
     });

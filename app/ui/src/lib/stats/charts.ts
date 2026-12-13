@@ -12,10 +12,6 @@ import { plural } from "../wording";
 /** Where each length bin starts, in words: a log scale. The last bin runs on without an end. */
 export const LENGTH_BINS: readonly number[] = [0, 500, 1_000, 2_000, 5_000, 10_000, 20_000, 50_000, 100_000, 200_000];
 
-export const YEARS_OF = ["published", "added"] as const;
-/** The date that the year chart counts: the work's own publication, or the day it landed in rawr. */
-export type YearOf = (typeof YEARS_OF)[number];
-
 export const PICK_KEYS = ["rating", "fandom", "status", "read"] as const satisfies readonly FacetKey[];
 /** The charts whose bins stand for facet values, chosen one by one. */
 export type PickKey = (typeof PICK_KEYS)[number];
@@ -47,8 +43,8 @@ export interface PickChart {
 export interface ChartColumns {
     /** Bin `b` holds the works from `LENGTH_BINS[b]` words up to the next bin's start. */
     length: RangeChart;
-    /** Bin `b` holds the works of the year `from + b`. */
-    years: Readonly<Record<YearOf, RangeChart>>;
+    /** Bin `b` holds the works published in the year `from + b`. */
+    year: RangeChart;
     picks: Readonly<Record<PickKey, PickChart>>;
 }
 
@@ -106,14 +102,14 @@ function fandomChart(facet: Facet, count: number): PickChart {
     return { facet, bins, rows };
 }
 
-export function buildChartColumns({ library, addedDays, facets }: Catalogue): ChartColumns {
+export function buildChartColumns({ library, facets }: Catalogue): ChartColumns {
     return {
         length: {
             from: 0,
             bins: LENGTH_BINS.length,
             column: Uint16Array.from(library.words, (words) => binOf(LENGTH_BINS, words)),
         },
-        years: { published: yearChart(library.published), added: yearChart(addedDays) },
+        year: yearChart(library.published),
         picks: {
             rating: valueChart(facets.rating),
             fandom: fandomChart(facets.fandom, library.count),

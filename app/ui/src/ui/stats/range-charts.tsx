@@ -1,10 +1,9 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { Facet } from "../../lib/catalogue/facets";
-import type { RangeChart, YearOf } from "../../lib/stats/charts";
-import { YEARS_OF } from "../../lib/stats/charts";
+import type { RangeChart } from "../../lib/stats/charts";
 import { scaleOf } from "../../lib/stats/scale";
 import type { ChartSelection, RangeKey } from "../../lib/stats/selection";
-import { brush, pressBin, setYearOf } from "../../lib/stats/selection";
+import { brush, pressBin } from "../../lib/stats/selection";
 import { formatNumber } from "../../lib/wording";
 import { useApp } from "../app-context";
 import { ghostStyle } from "../share";
@@ -18,7 +17,7 @@ import { useBrush } from "./use-brush";
 interface Props {
     id: string;
     title: string;
-    /** What the bars count, or the switch between the dates they count. */
+    /** What the bars count. */
     note: ReactNode;
     /** What the chart counts by, for the list's name: "length". */
     noun: string;
@@ -119,8 +118,6 @@ export function LengthChart(props: ChartProps) {
     );
 }
 
-const YEAR_OF_TEXT: Readonly<Record<YearOf, string>> = { published: "published", added: "added to rawr" };
-
 /** Every year in a short span; in a long one every fourth, and the last. */
 function yearTicks({ from, bins }: RangeChart): Tick[] {
     return Array.from({ length: bins }, (_, bin) => bin)
@@ -128,29 +125,15 @@ function yearTicks({ from, bins }: RangeChart): Tick[] {
         .map((bin) => ({ column: bin + 1, text: String(from + bin) }));
 }
 
-/** `facet`: the catalogue's facet of the date counted, whose name the bars use. */
+/** `facet`: the catalogue's facet of the publication date, whose name the bars use. */
 export function YearChart({ facet, ...props }: ChartProps & { facet: Facet }) {
-    const { chart, selection, change } = props;
+    const { chart } = props;
     return (
         <BinsChart
             {...props}
             id="by-year"
             title="Year"
-            note={
-                <menu aria-label="Year of">
-                    {YEARS_OF.map((yearOf) => (
-                        <li key={yearOf}>
-                            <button
-                                type="button"
-                                aria-pressed={selection.yearOf === yearOf}
-                                onClick={() => change((current) => setYearOf(current, yearOf))}
-                            >
-                                {YEAR_OF_TEXT[yearOf]}
-                            </button>
-                        </li>
-                    ))}
-                </menu>
-            }
+            note={<small>published · drag to select</small>}
             noun="year"
             rangeKey="year"
             binText={(bin) => `${facet.label} in ${chart.from + bin}`}

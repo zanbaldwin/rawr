@@ -38,23 +38,9 @@ describe("health", () => {
             health.stale.all,
             ...Object.values(health.watch),
             ...health.churn.bars,
-            ...health.months,
             ...health.stale.years,
         ];
         for (const { count, state } of tallies) expect(countMatches(catalogue, state, hidden)).toBe(count);
-    });
-
-    it("counts the works added each month, from the first landing to this month, and the works held", () => {
-        expect(health.months.map(({ count, held }) => [count, held])).toEqual([
-            [1, 1],
-            [0, 1],
-            [2, 3],
-            [1, 4],
-            [1, 5],
-        ]);
-        expect(health.months[0]!.start).toBe(isoToDays("2024-06-01"));
-        expect(health.watch.added.count).toBe(2);
-        expect(health.watch.changed.count).toBe(1);
     });
 
     it("counts stale works in progress by the year of their last update, up to the last year one can have", () => {

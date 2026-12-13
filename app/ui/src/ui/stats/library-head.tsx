@@ -28,7 +28,7 @@ function filtersOf({ facets }: Catalogue, columns: ChartColumns, selection: Char
     if (selection.year) {
         const { first, last } = selection.year;
         const text = first === last ? `${first}` : `${first}–${last}`;
-        filters.push({ key: "year", kind: facets[selection.yearOf].label, text });
+        filters.push({ key: "year", kind: facets.published.label, text });
     }
     for (const key of PICK_KEYS) {
         const keys = selection.picked[key];

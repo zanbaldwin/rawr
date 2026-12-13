@@ -3516,7 +3516,7 @@ main {
     #by-year > p span {
         justify-self: center;
     }
-    :is(#by-year, #per-fandom) figcaption menu {
+    #per-fandom figcaption menu {
         gap: 0;
         flex-wrap: nowrap;
         border: 1px solid color-mix(in srgb, var(--ink) 35%, transparent);
@@ -3869,21 +3869,6 @@ main {
                 color: var(--muted);
             }
         }
-        h5 {
-            display: flex;
-            justify-content: space-between;
-            gap: 0.5rem;
-            font: var(--label);
-            font-variant-caps: all-small-caps;
-            font-size: 0.84rem;
-            letter-spacing: 0.04em;
-            color: var(--muted);
-        }
-        h5 data {
-            font: 400 0.72rem var(--mono);
-            font-variant-caps: normal;
-            letter-spacing: 0;
-        }
     }
     #health {
         border-top: 2px solid var(--red-rule);
@@ -3895,42 +3880,15 @@ main {
 
     /* The cards pack without holes: the notices (below) stand beside two short cards, the fandom totals beside the
        two wide charts */
-    :is(#growth, #stale-years) {
+    #stale-years {
         grid-column: span 2;
     }
     #per-fandom {
         grid-row: span 2;
     }
 
-    /* Archive growth: the line of works held over the bars of works added, on one time axis */
-    #growth > section {
-        display: grid;
-        gap: 0.25rem;
-    }
-    #growth svg {
-        display: block;
-        width: 100%;
-        height: 5.5rem;
-        overflow: visible;
-    }
-    #growth polyline {
-        fill: none;
-        stroke: var(--bar);
-        stroke-width: 2;
-        vector-effect: non-scaling-stroke;
-        stroke-linejoin: round;
-    }
-    #growth polygon {
-        fill: color-mix(in srgb, var(--bar) 14%, transparent);
-    }
-    #growth line {
-        stroke: var(--rule);
-        stroke-width: 1;
-        vector-effect: non-scaling-stroke;
-    }
-
-    /* Bars that jump to the catalogue: months, years */
-    :is(#growth, #stale-years) ol {
+    /* Bars that jump to the catalogue: years */
+    #stale-years ol {
         display: flex;
         align-items: stretch;
         gap: 1px;
@@ -3976,7 +3934,7 @@ main {
     #stale-years ol button::after {
         background: color-mix(in srgb, var(--o-unav) 80%, var(--card));
     }
-    :is(#growth, #stale-years) p[aria-hidden] {
+    #stale-years p[aria-hidden] {
         display: grid;
         grid-template-columns: repeat(var(--bins), minmax(0, 1fr));
         font: 0.64rem / 1 var(--mono);
@@ -4301,9 +4259,6 @@ main {
             padding-inline: 0.7rem;
             font-size: 0.76rem;
         }
-        #growth {
-            grid-column: 1 / -1;
-        }
         #stale-years {
             grid-column: auto;
         }
@@ -4369,9 +4324,6 @@ main {
         #totals dd small {
             display: inline;
             margin-left: 0.3rem;
-        }
-        #growth {
-            grid-column: auto;
         }
         #notices {
             grid-row: auto;

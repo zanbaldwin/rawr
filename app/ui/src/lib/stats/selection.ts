@@ -8,7 +8,7 @@ import { LENGTH_STARTS } from "../catalogue/facets";
 import type { CatalogueState } from "../catalogue/query";
 import { DEFAULT_STATE, isLanding, rangeOf, setChoices, setRange } from "../catalogue/query";
 import { startOfYear } from "../days";
-import type { PickBin, PickKey, YearOf } from "./charts";
+import type { PickBin, PickKey } from "./charts";
 import { LENGTH_BINS, PICK_KEYS } from "./charts";
 import type { ChartLibrary } from "./recount";
 
@@ -25,8 +25,7 @@ export type ChartKey = RangeKey | PickKey;
 export interface ChartSelection {
     /** Length bins. */
     length: Span | null;
-    yearOf: YearOf;
-    /** Years. */
+    /** Years of publication. */
     year: Span | null;
     /** Per pick chart: the facet value keys chosen. */
     picked: Readonly<Record<PickKey, ReadonlySet<string>>>;
@@ -34,7 +33,6 @@ export interface ChartSelection {
 
 export const NO_CHART_SELECTION: ChartSelection = {
     length: null,
-    yearOf: "published",
     year: null,
     picked: { rating: new Set(), fandom: new Set(), status: new Set(), read: new Set() },
 };
@@ -89,11 +87,6 @@ export function pressPick(selection: ChartSelection, key: PickKey, bin: PickBin)
     return { ...selection, picked: { ...selection.picked, [key]: picked } };
 }
 
-/** Another date for the year chart drops its choice: the years of one date say nothing about the other. */
-export function setYearOf(selection: ChartSelection, yearOf: YearOf): ChartSelection {
-    return yearOf === selection.yearOf ? selection : { ...selection, yearOf, year: null };
-}
-
 export function clearChart(selection: ChartSelection, key: ChartKey): ChartSelection {
     if (isRangeChart(key)) return { ...selection, [key]: null };
     return { ...selection, picked: { ...selection.picked, [key]: new Set() } };
@@ -105,9 +98,9 @@ export function hasChoice(selection: ChartSelection): boolean {
     );
 }
 
-/** Drops every choice, and keeps the date that the year chart counts. */
-export function clearCharts(selection: ChartSelection): ChartSelection {
-    return { ...NO_CHART_SELECTION, yearOf: selection.yearOf };
+/** Drops every choice. */
+export function clearCharts(): ChartSelection {
+    return NO_CHART_SELECTION;
 }
 
 /** The catalogue state that shows the works the charts match. Length bins become the length facet's values when
@@ -122,7 +115,7 @@ export function selectionState(
     if (selection.length) state = withLength(state, facets.length.values, selection.length);
     if (selection.year) {
         const { first, last } = selection.year;
-        state = setRange(state, selection.yearOf, { from: startOfYear(first), to: startOfYear(last + 1) });
+        state = setRange(state, "published", { from: startOfYear(first), to: startOfYear(last + 1) });
     }
     state = withFandoms(state, library, selection.picked.fandom);
     for (const key of ["rating", "status", "read"] as const) {

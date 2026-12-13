@@ -11,7 +11,7 @@ import type { PickKey } from "./charts";
 import { buildChartColumns } from "./charts";
 import { countLibrary, recount } from "./recount";
 import type { ChartSelection } from "./selection";
-import { brush, isPicked, NO_CHART_SELECTION, pressBin, pressPick, selectionState, setYearOf } from "./selection";
+import { brush, isPicked, NO_CHART_SELECTION, pressBin, pressPick, selectionState } from "./selection";
 
 const DAY_S = 86_400;
 
@@ -53,7 +53,6 @@ describe("the catalogue state of a chart selection", () => {
         ["lengths between its edges", brush(NO_CHART_SELECTION, "length", 4, 6)],
         ["the longest lengths", pressBin(NO_CHART_SELECTION, "length", 9, false)],
         ["published years", brush(NO_CHART_SELECTION, "year", 2014, 2015)],
-        ["years added to rawr", brush(setYearOf(NO_CHART_SELECTION, "added"), "year", 2021, 2021)],
         ["ratings", picking("rating", ["General", "Teen"])],
         ["a status", picking("status", ["Stale work in progress"])],
         ["a read state", picking("read", ["Updated since read"])],
@@ -147,11 +146,5 @@ describe("the choice in a chart of bars", () => {
         const range = brush(NO_CHART_SELECTION, "length", 3, 6);
         expect(brush(range, "length", 6, 3)).toBe(range);
         expect(pressBin(range, "length", 5, true)).toBe(range);
-    });
-
-    it("drops the year choice when the chart counts another date", () => {
-        const years = brush(NO_CHART_SELECTION, "year", 2014, 2016);
-        expect(setYearOf(years, "added")).toMatchObject({ yearOf: "added", year: null });
-        expect(setYearOf(years, "published")).toBe(years);
     });
 });

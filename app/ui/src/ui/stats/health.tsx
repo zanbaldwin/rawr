@@ -9,7 +9,7 @@ import { useApp } from "../app-context";
 import { Icon } from "../icon";
 import { shareStyle } from "../share";
 import { Time } from "../time";
-import { Growth, StaleYears } from "./bar-charts";
+import { StaleYears } from "./bar-charts";
 import { ScanCard } from "./scan-card";
 
 /** Opens the catalogue with a state, and the entry of a work over it. */
@@ -42,7 +42,6 @@ export function HealthSection({ catalogue, health }: { catalogue: Catalogue; hea
                 </ul>
             </section>
             <Churn churn={health.churn} onJump={jump} />
-            <Growth months={health.months} added={health.watch.added.count} onJump={jump} />
             <StaleYears stale={health.stale} onJump={jump} />
             <ByFandom byFandom={health.byFandom} onJump={jump} />
         </section>
@@ -104,8 +103,6 @@ function Notices({ catalogue, notices, onJump }: { catalogue: Catalogue; notices
 const WATCH_TEXT: Readonly<Record<WatchKey, { label: string; note: string }>> = {
     likely: { label: "Likely updated since archived", note: "an estimate from each work’s own release cadence" },
     recent: { label: "Updated on AO3 in the last 30 days", note: "by the date in your copy" },
-    added: { label: "Added in the last 30 days", note: "works that landed in rawr" },
-    changed: { label: "New version in the last 30 days", note: "a held work landed again" },
 };
 
 function Watch({ watch, onJump }: { watch: Health["watch"]; onJump: Jump }) {

@@ -9,7 +9,7 @@ import type { FacetKey, FacetValue } from "../catalogue/facets";
 import type { Preset } from "../catalogue/presets";
 import { PRESETS, togglePreset } from "../catalogue/presets";
 import type { CatalogueState, Sort } from "../catalogue/query";
-import { countMatches, DEFAULT_STATE, setChoice } from "../catalogue/query";
+import { countMatches, DEFAULT_STATE, setChoices } from "../catalogue/query";
 import { READ_STATES, STATUSES } from "../catalogue/work-states";
 import type { Day } from "../days";
 import { yearBinOf, yearBinRange } from "../stats/years";
@@ -80,8 +80,7 @@ const FANDOM_ROWS = 9;
 const ARCHIVE: CatalogueState = { ...DEFAULT_STATE, showHidden: true };
 
 function including(key: FacetKey, values: readonly string[], sort: Sort): CatalogueState {
-    const state = values.reduce((next, value) => setChoice(next, key, value, "include"), ARCHIVE);
-    return { ...state, sort };
+    return { ...setChoices(ARCHIVE, key, values, "include"), sort };
 }
 
 function presetState(key: Preset["key"]): CatalogueState {

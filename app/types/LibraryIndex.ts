@@ -16,4 +16,8 @@ snapshot: string,
 /**
  * Unix seconds.
  */
-generated_at: number, target: string, count: number, enums: EnumTables, dict: Dictionaries, works: WorkColumns, };
+generated_at: number, target: string, count: number, enums: EnumTables, dict: Dictionaries, works: WorkColumns, 
+/**
+ * By summary bucket: its `hash`.
+ */
+summaries: Array<string>, };

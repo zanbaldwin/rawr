@@ -3,9 +3,6 @@
 
 import type { Csr, Library } from "../library/library";
 
-/** The plain text of an XHTML fragment. The adapter in `platform/` uses a real HTML parser. */
-export type TextOf = (html: string) => string;
-
 /** A summary's XHTML with each search match marked and every link opening in a new tab. The adapter in `platform/`
  * uses a real HTML parser. */
 export type SummaryHtml = (html: string, terms: readonly string[]) => string;
@@ -32,14 +29,18 @@ export interface SearchFields {
     authors: string[];
     /** Tags, fandoms and series names. */
     tags: string[];
+    /** The summary's plain text, or nothing while its bucket has not arrived (see `sync/summaries.ts`). */
     summary: string[];
 }
+
+/** The fields that the index alone gives. */
+export type LibraryFields = Omit<SearchFields, "summary">;
 
 const WEIGHT = { title: 10, authors: 8, tags: 4, summary: 2 } as const;
 /** Extra for a query of several words that appears as a phrase in the title. */
 const PHRASE = 6;
 
-export function buildSearchFields(library: Library, textOf: TextOf): SearchFields {
+export function buildSearchFields(library: Library): LibraryFields {
     const authors = library.dict.authorsSearch.map(normalise);
     const tags = library.dict.tags.map(normalise);
     const fandoms = library.dict.fandoms.map(normalise);
@@ -47,20 +48,18 @@ export function buildSearchFields(library: Library, textOf: TextOf): SearchField
     const pad = (text: string) => ` ${text} `;
     const names = (csr: Csr, dictionary: readonly string[], row: number) =>
         Array.from(csr.values.subarray(csr.offsets[row]!, csr.offsets[row + 1]!), (value) => dictionary[value]!);
-    const fields: SearchFields = { title: [], authors: [], tags: [], summary: [] };
+    const fields: LibraryFields = { title: [], authors: [], tags: [] };
     for (let row = 0; row < library.count; row++) {
         const byline = names(library.authors, authors, row);
         const seriesNames = Array.from(
             library.series.series.subarray(library.series.offsets[row]!, library.series.offsets[row + 1]!),
             (value) => series[value]!,
         );
-        const summary = library.summary[row];
         fields.title.push(pad(normalise(library.title[row]!)));
         fields.authors.push(pad(byline.length > 0 ? byline.join(" ") : "anonymous"));
         fields.tags.push(
             pad([...names(library.tags, tags, row), ...names(library.fandoms, fandoms, row), ...seriesNames].join(" ")),
         );
-        fields.summary.push(pad(summary ? normalise(textOf(summary)) : ""));
     }
     return fields;
 }

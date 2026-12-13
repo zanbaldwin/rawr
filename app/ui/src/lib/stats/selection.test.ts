@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Catalogue } from "../catalogue/catalogue";
-import { buildCatalogue, prepareLibrary } from "../catalogue/catalogue";
-import { catalogueWith, TODAY } from "../catalogue/fixture";
+import { catalogueOf, catalogueWith, TODAY } from "../catalogue/fixture";
 import { countMatches } from "../catalogue/query";
 import { isoToDays } from "../days";
 import { decode } from "../library/decode";
@@ -92,11 +91,7 @@ describe("the fandom chart", () => {
     ];
     const index = indexWith(works);
     const fandoms = Array.from({ length: 22 }, (_, fandom) => `Fandom ${fandom}`);
-    const many = buildCatalogue(
-        prepareLibrary(decode({ ...index, dict: { ...index.dict, fandoms } }), (html) => html),
-        new Map(),
-        TODAY,
-    );
+    const many = catalogueOf(decode({ ...index, dict: { ...index.dict, fandoms } }));
     const { bins } = buildChartColumns(many).picks.fandom;
     const allBut = (label: string) =>
         picking(

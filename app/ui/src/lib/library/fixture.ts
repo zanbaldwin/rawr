@@ -3,12 +3,34 @@
 
 import type { LibraryIndex } from "@rawr/types/LibraryIndex";
 import type { SeriesRef } from "@rawr/types/SeriesRef";
+import type { SummaryBucket } from "@rawr/types/SummaryBucket";
 import type { VersionPoint } from "@rawr/types/VersionPoint";
+import { SUMMARY_BUCKETS } from "./library";
+
+/** The summary buckets of these works, as the server sends them. A bucket's hash is its contents. */
+export function summaryBucketsOf(works: readonly { id: number; summary: string | null }[]): SummaryBucket[] {
+    return Array.from({ length: SUMMARY_BUCKETS }, (_, bucket) => {
+        const held = works
+            .filter((work) => work.id % SUMMARY_BUCKETS === bucket && work.summary !== null)
+            .sort((a, b) => a.id - b.id);
+        const ids = held.map((work) => work.id);
+        const summaries = held.map((work) => work.summary!);
+        return { bucket, hash: JSON.stringify([ids, summaries]), ids, summaries };
+    });
+}
+
+/** The summaries of `syntheticIndex`. */
+export const SYNTHETIC_SUMMARIES: readonly { id: number; summary: string | null }[] = [
+    { id: 100, summary: "A summary" },
+    { id: 200, summary: null },
+    { id: 300, summary: "Another" },
+    { id: 400, summary: null },
+];
 
 /** A small but structurally complete payload. */
 export function syntheticIndex(): LibraryIndex {
     return {
-        format: 3,
+        format: 4,
         snapshot: "abc123",
         generated_at: 1_800_000_000,
         target: "local",
@@ -63,7 +85,6 @@ export function syntheticIndex(): LibraryIndex {
             chapters: [1, 10, 2, 3],
             chapters_total: [1, -1, 2, 5],
             complete: [1, 0, 1, 0],
-            summary: ["A summary", null, "Another", null],
             published: [18_000, 18_100, 18_200, 18_300],
             updated: [18_050, 19_000, 18_200, 18_400],
             added: [1_700_000_000, 1_700_000_100, 1_700_000_200, 1_700_000_300],
@@ -80,6 +101,7 @@ export function syntheticIndex(): LibraryIndex {
                 [],
             ],
         },
+        summaries: summaryBucketsOf(SYNTHETIC_SUMMARIES).map((bucket) => bucket.hash),
     };
 }
 
@@ -109,6 +131,8 @@ export interface SyntheticWork {
     history?: VersionPoint[];
 }
 
+const syntheticId = (work: SyntheticWork, row: number) => work.id ?? 900_000_000 + row;
+
 /** A payload with the dictionaries of `syntheticIndex` and these works, in this (most recently added first) order. */
 export function indexWith(works: readonly SyntheticWork[]): LibraryIndex {
     const base = syntheticIndex();
@@ -117,7 +141,7 @@ export function indexWith(works: readonly SyntheticWork[]): LibraryIndex {
         ...base,
         count: works.length,
         works: {
-            id: column((work, row) => work.id ?? 900_000_000 + row),
+            id: column(syntheticId),
             hash: column((_, row) => row.toString(16).padStart(8, "0")),
             title: column((work, row) => work.title ?? `Work ${row}`),
             authors: column((work) => work.authors ?? [0]),
@@ -131,7 +155,6 @@ export function indexWith(works: readonly SyntheticWork[]): LibraryIndex {
             chapters: column((work) => work.chapters ?? 1),
             chapters_total: column((work) => (work.complete === false ? -1 : (work.chapters ?? 1))),
             complete: column((work) => (work.complete === false ? 0 : 1)),
-            summary: column((work) => work.summary ?? null),
             published: column((work) => work.published ?? 19_000),
             updated: column((work) => work.updated ?? work.published ?? 19_000),
             added: column((work, row) => work.added ?? 1_800_000_000 - row * 3_600),
@@ -140,5 +163,11 @@ export function indexWith(works: readonly SyntheticWork[]): LibraryIndex {
             notice: column((work) => (work.notice ? 1 : 0)),
             history: column((work) => work.history ?? []),
         },
+        summaries: summaryBucketsOf(syntheticSummaries(works)).map((bucket) => bucket.hash),
     };
+}
+
+/** The ID and summary of each of `indexWith`'s works. */
+export function syntheticSummaries(works: readonly SyntheticWork[]): { id: number; summary: string | null }[] {
+    return works.map((work, row) => ({ id: syntheticId(work, row), summary: work.summary ?? null }));
 }

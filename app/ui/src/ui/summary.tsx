@@ -1,20 +1,21 @@
 import { useApp } from "./app-context";
 
 interface Props {
-    summary: string | null;
+    /** `undefined` while the summary has not arrived. */
+    summary: string | null | undefined;
     /** The search words to mark. */
     terms: readonly string[];
     label?: string;
 }
 
-/** A work's summary as the author wrote it, or a note that it has none. */
+/** A work's summary as the author wrote it, or a note that it has none or that it has not arrived. */
 export function Summary({ summary, terms, label }: Props) {
     const { summaryHtml } = useApp();
     if (!summary) {
         return (
             <blockquote aria-label={label}>
                 <p>
-                    <small>No summary.</small>
+                    <small>{summary === undefined ? "The summary has not arrived yet." : "No summary."}</small>
                 </p>
             </blockquote>
         );

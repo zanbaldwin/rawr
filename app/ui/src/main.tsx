@@ -14,7 +14,6 @@ import { createPwa } from "./lib/platform/pwa";
 import { createHashRouter } from "./lib/platform/router";
 import { summaryHtml } from "./lib/platform/summary-html";
 import { attachSyncTriggers } from "./lib/platform/sync-triggers";
-import { textOf } from "./lib/platform/text-of";
 import { applyTheme } from "./lib/platform/theme";
 import { createTodayStore } from "./lib/platform/today";
 import { uploadFile } from "./lib/platform/upload";
@@ -25,6 +24,7 @@ import { createChartLibraryStore } from "./lib/stats/chart-library-store";
 import { NO_CHART_SELECTION } from "./lib/stats/selection";
 import { createStore } from "./lib/store";
 import { createReads, followSync } from "./lib/sync/reads";
+import { createSummaries } from "./lib/sync/summaries";
 import { createSync } from "./lib/sync/sync";
 import { createThemeSetting } from "./lib/theme";
 import { createUploads } from "./lib/upload";
@@ -39,13 +39,14 @@ const now = () => Date.now();
 const cache = createCache();
 const sync = createSync({ fetchImpl, cache, now, timeout: (ms) => AbortSignal.timeout(ms) });
 const reads = createReads({ fetchImpl, cache });
+const summaries = createSummaries({ fetchImpl, cache, libraryStore: sync.libraryStore, syncStore: sync.syncStore });
 const todayStore = createTodayStore();
 const session = createSession(createWebValueStore(() => sessionStorage));
 const catalogueStore = createCatalogueStore({
     libraryStore: sync.libraryStore,
     readsStore: reads.readsStore,
     todayStore,
-    textOf,
+    bucketsStore: summaries.bucketsStore,
     // After the next paint, so that the page shows before a large library is prepared.
     defer: (task) => requestAnimationFrame(() => setTimeout(task, 0)),
 });
@@ -81,6 +82,7 @@ const app: AppContext = {
 attachSyncTriggers(sync);
 followSync(reads, sync.syncStore);
 void reads.boot();
+void summaries.boot();
 void sync.boot();
 
 const root = document.getElementById("root");

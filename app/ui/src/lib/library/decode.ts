@@ -5,13 +5,14 @@
 
 import type { LibraryIndex } from "@rawr/types/LibraryIndex";
 import type { Csr, HistoryCsr, Library, SeriesCsr } from "./library";
+import { SUMMARY_BUCKETS } from "./library";
 
 /** Bump whenever this module's output shape changes; cached copies with
  * another value are discarded and refetched. */
-export const SCHEMA = 3;
+export const SCHEMA = 4;
 
 /** The wire `format` this decoder understands. */
-const WIRE_FORMAT = 3;
+const WIRE_FORMAT = 4;
 
 export class DecodeError extends Error {}
 
@@ -39,7 +40,6 @@ export function assertIndexPayload(index: LibraryIndex): void {
         ["chapters", w.chapters],
         ["chapters_total", w.chapters_total],
         ["complete", w.complete],
-        ["summary", w.summary],
         ["published", w.published],
         ["updated", w.updated],
         ["added", w.added],
@@ -52,6 +52,7 @@ export function assertIndexPayload(index: LibraryIndex): void {
         if (column.length !== index.count) fail(`column ${name}: ${column.length} entries, expected ${index.count}`);
     }
     if (index.dict.tag_kinds.length !== index.dict.tags.length) fail("tag_kinds/tags length mismatch");
+    if (index.summaries.length !== SUMMARY_BUCKETS) fail(`${index.summaries.length} summary buckets`);
     const checkRefs = (name: string, rows: number[][], limit: number) => {
         for (const row of rows) {
             for (const ref of row) if (ref >= limit) fail(`${name} reference ${ref} out of range (< ${limit})`);
@@ -167,7 +168,6 @@ export function decode(index: LibraryIndex): Library {
         chapters: Uint16Array.from(w.chapters, (c) => Math.min(c, 0xffff)),
         chaptersTotal: Int32Array.from(w.chapters_total),
         complete: Uint8Array.from(w.complete),
-        summary: w.summary,
         published: Int32Array.from(w.published),
         updated,
         added: Float64Array.from(w.added),
@@ -175,6 +175,7 @@ export function decode(index: LibraryIndex): Library {
         bytes: Uint32Array.from(w.bytes),
         notice: Uint8Array.from(w.notice),
         history,
+        summaryHashes: index.summaries,
         perm: {
             // Wire order is already most-recently-added first.
             recent: permutationDesc(count, (i) => -i),

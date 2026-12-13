@@ -5,6 +5,7 @@ import { indexWith } from "../library/fixture";
 import type { Library } from "../library/library";
 import { createStore } from "../store";
 import type { ReadsState } from "../sync/reads";
+import type { SummaryBuckets } from "../sync/summaries";
 import { createCatalogueStore } from "./catalogue-store";
 import { TODAY } from "./fixture";
 
@@ -17,7 +18,7 @@ function setUp() {
         libraryStore,
         readsStore,
         todayStore,
-        textOf: (html) => html,
+        bucketsStore: createStore<SummaryBuckets>([]),
         defer: (task) => tasks.push(task),
     });
     const runDeferred = () => {

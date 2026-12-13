@@ -10,7 +10,7 @@ import type { VersionPoint } from "./VersionPoint";
  *
  * Numeric columns use dense sentinels rather than nulls so the client can
  * back them with typed arrays: `chapters_total == -1` means "?", rating
- * code `5` means unknown. `summary` is the only nullable column.
+ * code `5` means unknown. Summaries are in [`SummaryBucket`]s.
  */
 export type WorkColumns = { 
 /**
@@ -53,10 +53,6 @@ chapters_total: Array<number>,
  * `1`/`0`; kept numeric for typed-array parity.
  */
 complete: Array<number>, 
-/**
- * Sanitised XHTML (see `rawr_xhtml::to_summary_xhtml`), exactly as stored.
- */
-summary: Array<string | null>, 
 /**
  * Days since the Unix epoch (UTC midnight).
  */

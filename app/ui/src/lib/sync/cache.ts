@@ -1,9 +1,11 @@
 // The persistence port for sync: the decoded Library with its sync
-// bookkeeping, and the read log with its ETag. The browser adapter is in
-// `platform/indexeddb.ts`; the memory cache is its fallback and the tests'.
+// bookkeeping, the read log with its ETag, and the summary buckets. The
+// browser adapter is in `platform/indexeddb.ts`; the memory cache is its
+// fallback and the tests'.
 
 import type { ReadLogDto } from "@rawr/types/ReadLogDto";
 import type { Library } from "../library/library";
+import type { StoredBucket } from "./summaries";
 
 export interface CachedMeta {
     schema: number;
@@ -26,12 +28,16 @@ export interface CacheStore {
     writeMeta: (meta: CachedMeta) => Promise<void>;
     readReads: () => Promise<CachedReads | null>;
     writeReads: (reads: CachedReads) => Promise<void>;
+    readSummaries: () => Promise<StoredBucket[]>;
+    /** Replaces these buckets and keeps the others. */
+    writeSummaries: (buckets: readonly StoredBucket[]) => Promise<void>;
     clear: () => Promise<void>;
 }
 
 export function createMemoryCache(): CacheStore {
     let stored: { library: Library; meta: CachedMeta } | null = null;
     let reads: CachedReads | null = null;
+    const summaries = new Map<number, StoredBucket>();
     return {
         read: () => Promise.resolve(stored),
         write(library, meta) {
@@ -47,9 +53,15 @@ export function createMemoryCache(): CacheStore {
             reads = next;
             return Promise.resolve();
         },
+        readSummaries: () => Promise.resolve([...summaries.values()]),
+        writeSummaries(buckets) {
+            for (const bucket of buckets) summaries.set(bucket.bucket, bucket);
+            return Promise.resolve();
+        },
         clear() {
             stored = null;
             reads = null;
+            summaries.clear();
             return Promise.resolve();
         },
     };

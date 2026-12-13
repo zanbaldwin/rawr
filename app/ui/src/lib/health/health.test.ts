@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCatalogue, prepareLibrary } from "../catalogue/catalogue";
-import { catalogueWith, TODAY } from "../catalogue/fixture";
+import { catalogueOf, catalogueWith, TODAY } from "../catalogue/fixture";
 import { countMatches } from "../catalogue/query";
 import { isoToDays } from "../days";
 import { decode } from "../library/decode";
@@ -114,13 +113,7 @@ describe("health", () => {
         );
         const index = indexWith(works);
         const library = decode({ ...index, dict: { ...index.dict, fandoms } });
-        const many = buildHealth(
-            buildCatalogue(
-                prepareLibrary(library, (html) => html),
-                new Map(),
-                TODAY,
-            ),
-        );
+        const many = buildHealth(catalogueOf(library));
         const last = (measure: FandomMeasure) => many.byFandom[measure].at(-1)!;
         expect(many.byFandom.works).toHaveLength(10);
         expect(last("works")).toMatchObject({ fandoms: ["Fandom 9", "Fandom 10", "Fandom 11"], amount: 3 });

@@ -9,7 +9,8 @@ change code. The design decisions and the mockups are in `../docs/IDEAS.md` and 
 - **rawr never gets data from AO3.** Each feature uses only the index, the read log and the other `/api/v1`
   endpoints. "Likely updated" is an estimate from a work's own dates.
 - **The whole index stays in the browser.** The app loads `GET /api/v1/index` once, keeps it in IndexedDB and
-  filters it in memory. There is no server-side search or paging.
+  filters it in memory. The summaries come apart from the index, in buckets that the app also keeps (section 4.2).
+  There is no server-side search or paging.
 - **Never render the whole library.** The results show one page of 25 or 50 cards. Every other list is short or
   has a "show all" control.
 - **The repository is public.** Sample and test data stay safe for work, with invented work IDs from 900,000,000.
@@ -77,17 +78,26 @@ A layer can import only from the layers below it.
 ### 4.2 Data flow
 
 1. **Sync** (`lib/sync/`): `createSync` loads the cached `Library` from IndexedDB, then revalidates the index with
-   its ETag. `createReads` does the same for the read log. Both are stores (section 4.3).
-2. **Decode** (`lib/library/decode.ts`): the wire payload becomes a `Library`, a struct of typed arrays over all
+   its ETag. The server rebuilds the index only for "Refresh now", which sends `?refresh=1`. Do not use
+   `Cache-Control: no-cache` for that: browsers add that header to every `no-store` fetch. The revalidation timeout
+   stops when the response headers arrive, because a phone can need longer to read the body while it prepares the
+   cached library. `createReads` does the same for the read log. Both are stores (section 4.3).
+2. **Summaries** (`lib/sync/summaries.ts`): the index holds one hash for each of 256 summary buckets. The summary of
+   a work is in bucket `id % 256`. The app keeps each bucket in IndexedDB, with the search text of its summaries.
+   When the index changes, it asks `GET /api/v1/summaries?b=…` for the buckets whose hash changed. A first visit
+   asks for all of them. Until a bucket arrives, the summary of each of its works is `undefined`, and the search
+   does not see it. `summaryText` (`lib/catalogue/summary-text.ts`) gets the text without a DOM, because the
+   server's sanitiser escapes each `<` and `>`.
+3. **Decode** (`lib/library/decode.ts`): the wire payload becomes a `Library`, a struct of typed arrays over all
    works. Multi-value columns are compressed sparse rows (`Csr`). The decoder checks the payload's shape once.
-3. **Catalogue** (`lib/catalogue/`): the build has two steps. `prepareLibrary` derives what depends on the library
+4. **Catalogue** (`lib/catalogue/`): the build has two steps. `prepareLibrary` derives what depends on the library
    alone: the search fields and most facets. It is the slow step, about half a second for 6,000 works in the
    browser. `buildCatalogue` adds what the read log and today's date give: each work's status, read state and
    cadence estimate, and four facets. The catalogue store (`catalogue-store.ts`) runs the build after the page
    paints, and again when an input changes. A new read or a new day keeps the prepared library.
-4. **Query** (`lib/catalogue/query.ts`): the catalogue state (search words, facet choices, ranges, sort) gives the
+5. **Query** (`lib/catalogue/query.ts`): the catalogue state (search words, facet choices, ranges, sort) gives the
    matching works in order, the count of each facet value, and how many hidden works matched.
-5. **UI** (`ui/`): the results show one page of cards. The entry drawer, the queue and the Stats page read the same
+6. **UI** (`ui/`): the results show one page of cards. The entry drawer, the queue and the Stats page read the same
    catalogue. The query follows the address a step behind (`useDeferredValue`), so a keystroke renders only the
    search field.
 
@@ -115,6 +125,8 @@ A layer can import only from the layers below it.
 | `lib/api/client.ts`                | The typed client for the server's endpoints. Each outcome is an `ApiResult`.            |
 | `lib/fetch.ts`                     | The `Fetch` type that sync, the read log and the client take.                           |
 | `lib/sync/reads.ts`                | The read log as a store, revalidated with its ETag, and the reads of one work.          |
+| `lib/sync/summaries.ts`            | The summary buckets as a store: kept on the device, fetched when their hash changes.    |
+| `lib/catalogue/summary-text.ts`    | The plain text of a summary, for search, without a DOM.                                 |
 | `lib/days.ts`                      | Calendar days as the index sends them: days since the Unix epoch, in UTC.               |
 | `lib/catalogue/catalogue-store.ts` | The catalogue as a store, rebuilt when the library, the read log or the day changes.    |
 | `lib/catalogue/query.ts`           | The catalogue state, and one pass over every work: the matches in order and the counts. |

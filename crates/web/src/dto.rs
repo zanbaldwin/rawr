@@ -11,8 +11,10 @@
 //! (its *best* version, ranked by `Version::partial_cmp`), string tables
 //! for everything that repeats, and dense numeric columns with sentinels
 //! instead of nulls so the client can back them with typed arrays.
-//! Summaries stay in the index (measured: ~2.8 MB of ~6.6 MB raw) because
-//! the offline detail view renders from the index alone.
+//! Summaries are the largest column (measured: 43% of the index raw, 42%
+//! compressed), so they travel apart: in [`SUMMARY_BUCKETS`] buckets by work
+//! id, each with a hash in the index. A client fetches only the buckets
+//! whose hash changed, and keeps them for the offline detail view.
 
 use crate::error::{ErrorKind, Result};
 use exn::{OptionExt, ResultExt};
@@ -28,9 +30,18 @@ use time::{Date, OffsetDateTime, UtcDateTime};
 
 type File = FileInfo<Processed>;
 
+/// A work and its versions, best first, as [`rawr_cache::Repository::list_works_for_target`] lists them.
+type WorkVersions = (u64, Vec<(Version, Vec<File>)>);
+
 /// Bump when the wire shape changes incompatibly; the client refuses
 /// payloads with an unexpected value and re-syncs.
-pub const INDEX_FORMAT: u32 = 3;
+pub const INDEX_FORMAT: u32 = 4;
+
+/// Works share a summary bucket when their ids leave the same remainder.
+pub const SUMMARY_BUCKETS: u32 = 256;
+
+/// Bump when the `/summaries` wire shape changes incompatibly.
+pub const SUMMARIES_FORMAT: u32 = 1;
 
 /// Bump when the `/versions` wire shape changes incompatibly.
 pub const VERSIONS_FORMAT: u32 = 1;
@@ -230,7 +241,7 @@ pub struct Dictionaries {
 ///
 /// Numeric columns use dense sentinels rather than nulls so the client can
 /// back them with typed arrays: `chapters_total == -1` means "?", rating
-/// code `5` means unknown. `summary` is the only nullable column.
+/// code `5` means unknown. Summaries are in [`SummaryBucket`]s.
 #[derive(Clone, Debug, Serialize)]
 #[cfg_attr(feature = "ts", derive(TS), ts(export))]
 pub struct WorkColumns {
@@ -258,8 +269,6 @@ pub struct WorkColumns {
     pub chapters_total: Vec<i32>,
     /// `1`/`0`; kept numeric for typed-array parity.
     pub complete: Vec<u8>,
-    /// Sanitised XHTML (see `rawr_xhtml::to_summary_xhtml`), exactly as stored.
-    pub summary: Vec<Option<String>>,
     /// Days since the Unix epoch (UTC midnight).
     pub published: Vec<i32>,
     /// Days since the Unix epoch (UTC midnight).
@@ -298,6 +307,54 @@ pub struct LibraryIndex {
     pub enums: EnumTables,
     pub dict: Dictionaries,
     pub works: WorkColumns,
+    /// By summary bucket: its `hash`.
+    pub summaries: Vec<String>,
+}
+
+/// The summaries of the works whose ids leave the remainder `bucket`.
+#[derive(Clone, Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct SummaryBucket {
+    pub bucket: u32,
+    /// `blake3` of `ids` and `summaries`, first 16 hex digits.
+    pub hash: String,
+    /// AO3 work ids, ascending. A work without a summary is left out.
+    pub ids: Vec<u32>,
+    /// Sanitised XHTML (see `rawr_xhtml::to_summary_xhtml`), exactly as stored; parallel to `ids`.
+    pub summaries: Vec<String>,
+}
+
+/// `GET /api/v1/summaries`: the buckets asked for, in ascending order.
+#[derive(Clone, Debug, Serialize)]
+#[cfg_attr(feature = "ts", derive(TS), ts(export))]
+pub struct SummariesPayload {
+    pub format: u32,
+    pub buckets: Vec<SummaryBucket>,
+}
+
+/// Every summary bucket of the works from [`Repository::list_works_for_target`], each the summary of its best
+/// version.
+///
+/// [`Repository::list_works_for_target`]: rawr_cache::Repository::list_works_for_target
+pub fn summary_buckets(works: &[WorkVersions]) -> Result<Vec<SummaryBucket>> {
+    let mut by_bucket: Vec<Vec<(u32, &str)>> = vec![Vec::new(); SUMMARY_BUCKETS as usize];
+    for (work_id, versions) in works {
+        let (best, _) = versions.first().ok_or_raise(|| ErrorKind::Index)?;
+        let Some(summary) = &best.metadata.summary else { continue };
+        let id = u32::try_from(*work_id).or_raise(|| ErrorKind::Index)?;
+        by_bucket[(id % SUMMARY_BUCKETS) as usize].push((id, summary));
+    }
+    (0..SUMMARY_BUCKETS)
+        .zip(by_bucket)
+        .map(|(bucket, mut entries)| {
+            entries.sort_unstable_by_key(|(id, _)| *id);
+            let (ids, summaries): (Vec<u32>, Vec<String>) =
+                entries.into_iter().map(|(id, summary)| (id, summary.to_string())).unzip();
+            let content = serde_json::to_vec(&(&ids, &summaries)).or_raise(|| ErrorKind::Index)?;
+            let hash = blake3::hash(&content).to_hex()[..16].to_string();
+            Ok(SummaryBucket { bucket, hash, ids, summaries })
+        })
+        .collect()
 }
 
 /// Interns values in first-seen order; deterministic because row order is.
@@ -338,8 +395,9 @@ impl LibraryIndex {
     pub fn build(
         target: &str,
         generated_at: UtcDateTime,
-        works: &[(u64, Vec<(Version, Vec<File>)>)],
+        works: &[WorkVersions],
         fandom_config: &FandomConfig,
+        summaries: &[SummaryBucket],
     ) -> Result<Self> {
         let mut authors: Interner<AuthorEntry> = Interner::new();
         let mut fandoms: Interner<String> = Interner::new();
@@ -363,7 +421,6 @@ impl LibraryIndex {
             chapters: Vec::with_capacity(works.len()),
             chapters_total: Vec::with_capacity(works.len()),
             complete: Vec::with_capacity(works.len()),
-            summary: Vec::with_capacity(works.len()),
             published: Vec::with_capacity(works.len()),
             updated: Vec::with_capacity(works.len()),
             added: Vec::with_capacity(works.len()),
@@ -404,7 +461,6 @@ impl LibraryIndex {
             columns.chapters.push(m.chapters.written);
             columns.chapters_total.push(m.chapters.total.map_or(-1, |t| i32::try_from(t).unwrap_or(i32::MAX)));
             columns.complete.push(u8::from(m.chapters.is_complete()));
-            columns.summary.push(m.summary.clone());
             columns.published.push(date_to_days(m.published));
             columns.updated.push(date_to_days(m.last_modified));
             columns.added.push(
@@ -447,6 +503,7 @@ impl LibraryIndex {
                 tag_kinds,
             },
             works: columns,
+            summaries: summaries.iter().map(|bucket| bucket.hash.clone()).collect(),
         })
     }
 }
@@ -1114,6 +1171,7 @@ mod tests {
             UtcDateTime::from_unix_timestamp(1_800_000_000).unwrap(),
             &works,
             &FandomConfig::default(),
+            &[],
         )
         .expect("index builds");
         assert_eq!(index.format, INDEX_FORMAT);
@@ -1141,6 +1199,35 @@ mod tests {
     }
 
     #[test]
+    fn summaries_go_in_buckets_by_work_id() {
+        let mut first = version(257, &"a".repeat(64), "A");
+        first.metadata.summary = Some("<p>Later</p>".into());
+        let mut second = version(1, &"b".repeat(64), "B");
+        second.metadata.summary = Some("<p>Earlier</p>".into());
+        let mut none = version(3, &"c".repeat(64), "C");
+        none.metadata.summary = None;
+        let works: Vec<_> =
+            [first, second, none].into_iter().map(|v| (v.metadata.work_id, vec![(v, vec![])])).collect();
+        let buckets = summary_buckets(&works).unwrap();
+        assert_eq!(buckets.len(), SUMMARY_BUCKETS as usize);
+        assert_eq!(buckets[1].ids, vec![1, 257]);
+        assert_eq!(buckets[1].summaries, vec!["<p>Earlier</p>", "<p>Later</p>"]);
+        assert!(buckets[3].ids.is_empty());
+        assert_eq!(buckets[3].hash, buckets[4].hash);
+        assert_ne!(buckets[1].hash, buckets[3].hash);
+        let index = LibraryIndex::build(
+            "local",
+            UtcDateTime::from_unix_timestamp(1_800_000_000).unwrap(),
+            &works,
+            &FandomConfig::default(),
+            &buckets,
+        )
+        .unwrap();
+        assert_eq!(index.summaries[1], buckets[1].hash);
+        assert!(!serde_json::to_string(&index).unwrap().contains("Earlier"));
+    }
+
+    #[test]
     fn index_build_applies_fandom_renames() {
         let mut a = version(100, &"a".repeat(64), "Work A");
         a.metadata.fandoms = vec![
@@ -1165,9 +1252,14 @@ mod tests {
             ],
         );
 
-        let index =
-            LibraryIndex::build("local", UtcDateTime::from_unix_timestamp(1_800_000_000).unwrap(), &works, &config)
-                .expect("index builds");
+        let index = LibraryIndex::build(
+            "local",
+            UtcDateTime::from_unix_timestamp(1_800_000_000).unwrap(),
+            &works,
+            &config,
+            &[],
+        )
+        .expect("index builds");
         // Aliases collapse into one canonical dictionary entry…
         assert_eq!(index.dict.fandoms, vec!["Spider-Man", "Unrelated Fandom"]);
         // …and the double-tagged work references it exactly once.
@@ -1192,6 +1284,7 @@ mod tests {
             UtcDateTime::from_unix_timestamp(1_800_000_000).unwrap(),
             &works,
             &FandomConfig::default(),
+            &[],
         )
         .expect("index builds")
     }

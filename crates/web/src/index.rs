@@ -13,7 +13,7 @@
 //! the strong ETag carries an encoding suffix because validators are
 //! per-representation.
 
-use crate::dto::LibraryIndex;
+use crate::dto::{LibraryIndex, SUMMARIES_FORMAT, summary_buckets};
 use crate::error::{ErrorKind, Result};
 use axum::body::Bytes;
 use axum::http::HeaderMap;
@@ -21,6 +21,7 @@ use axum::http::header;
 use exn::ResultExt;
 use rawr_cache::{Repository, SnapshotToken};
 use rawr_config::models::FandomConfig;
+use std::collections::HashMap;
 use std::io::Write;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -96,6 +97,43 @@ impl Encoding {
     }
 }
 
+/// The summary buckets of one snapshot.
+pub struct CachedSummaries {
+    /// By bucket: its JSON.
+    buckets: Vec<Bytes>,
+    /// The response with every bucket, by encoding: what a first visit asks for, compressed on first request.
+    everything: std::sync::Mutex<HashMap<Encoding, Bytes>>,
+}
+
+impl CachedSummaries {
+    /// The `/summaries` body with the buckets `wanted` (ascending, each in range), or every bucket.
+    pub fn body(&self, wanted: Option<&[u32]>, encoding: Encoding) -> std::io::Result<Bytes> {
+        let Some(wanted) = wanted else {
+            if let Some(body) = self.everything.lock().expect("summaries lock").get(&encoding) {
+                return Ok(body.clone());
+            }
+            let body = Bytes::from(encoding.compress(&self.payload(self.buckets.iter()))?);
+            self.everything.lock().expect("summaries lock").insert(encoding, body.clone());
+            return Ok(body);
+        };
+        let buckets = wanted.iter().map(|&bucket| &self.buckets[bucket as usize]);
+        Ok(Bytes::from(encoding.compress(&self.payload(buckets))?))
+    }
+
+    /// A [`crate::dto::SummariesPayload`], from buckets already serialised.
+    fn payload<'a>(&self, buckets: impl Iterator<Item = &'a Bytes>) -> Vec<u8> {
+        let mut out = format!(r#"{{"format":{SUMMARIES_FORMAT},"buckets":["#).into_bytes();
+        for (at, bucket) in buckets.enumerate() {
+            if at > 0 {
+                out.push(b',');
+            }
+            out.extend_from_slice(bucket);
+        }
+        out.extend_from_slice(b"]}");
+        out
+    }
+}
+
 /// One built snapshot of the index, in all three representations.
 #[derive(Clone)]
 pub struct CachedIndex {
@@ -106,6 +144,7 @@ pub struct CachedIndex {
     pub identity: Bytes,
     pub gzip: Bytes,
     pub brotli: Bytes,
+    pub summaries: Arc<CachedSummaries>,
 }
 
 impl CachedIndex {
@@ -206,7 +245,8 @@ async fn build(
     // Transform + serialise + hash + compress are all CPU-bound over
     // megabytes; keep them off the async threads.
     tokio::task::spawn_blocking(move || -> Result<CachedIndex> {
-        let mut index = LibraryIndex::build(&target, generated_at, &works, &fandoms)?;
+        let buckets = summary_buckets(&works)?;
+        let mut index = LibraryIndex::build(&target, generated_at, &works, &fandoms, &buckets)?;
         // The snapshot hash covers the body serialised with an empty
         // `snapshot` field and no build time; serialising twice (~ms) buys a
         // validator that can never diverge from the content.
@@ -238,6 +278,14 @@ async fn build(
             brotli = brotli_out.len(),
             "index rebuilt"
         );
+        let summaries = CachedSummaries {
+            buckets: buckets
+                .iter()
+                .map(|bucket| serde_json::to_vec(bucket).map(Bytes::from))
+                .collect::<std::result::Result<_, _>>()
+                .or_raise(|| ErrorKind::Index)?,
+            everything: std::sync::Mutex::default(),
+        };
         Ok(CachedIndex {
             snapshot,
             token,
@@ -245,6 +293,7 @@ async fn build(
             identity: identity.into(),
             gzip: gzip.into(),
             brotli: brotli_out.into(),
+            summaries: Arc::new(summaries),
         })
     })
     .await
@@ -273,6 +322,21 @@ mod tests {
         let second = cache.current(&repo, "local", &fandoms, true).await.unwrap();
         assert_eq!(first.snapshot, second.snapshot);
         assert_eq!(first.identity, second.identity);
+    }
+
+    #[tokio::test]
+    async fn serves_every_summary_bucket_or_the_ones_asked_for() {
+        let db = rawr_cache::Database::connect_in_memory().await.unwrap();
+        let cache = IndexCache::new();
+        let cached = cache.current(&Repository::from(&db), "local", &FandomConfig::default(), false).await.unwrap();
+        let parse = |body: Bytes| serde_json::from_slice::<serde_json::Value>(&body).unwrap();
+        let all = parse(cached.summaries.body(None, Encoding::Identity).unwrap());
+        assert_eq!(all["format"], SUMMARIES_FORMAT);
+        assert_eq!(all["buckets"].as_array().unwrap().len(), 256);
+        let some = parse(cached.summaries.body(Some(&[3, 17]), Encoding::Identity).unwrap());
+        let numbers: Vec<_> = some["buckets"].as_array().unwrap().iter().map(|b| b["bucket"].clone()).collect();
+        assert_eq!(numbers, [3, 17]);
+        assert_eq!(some["buckets"][0]["ids"], serde_json::json!([]));
     }
 
     #[test]

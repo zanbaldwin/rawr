@@ -7,6 +7,9 @@ import type { EnumTables } from "@rawr/types/EnumTables";
 import type { LanguageEntry } from "@rawr/types/LanguageEntry";
 import type { SeriesEntry } from "@rawr/types/SeriesEntry";
 
+/** A work's summary is in bucket `id % SUMMARY_BUCKETS` (see `sync/summaries.ts`). */
+export const SUMMARY_BUCKETS = 256;
+
 /** Compressed sparse rows: row i's values are `values[offsets[i]..offsets[i+1]]`. */
 export interface Csr {
     offsets: Uint32Array;
@@ -68,8 +71,6 @@ export interface Library {
     /** -1 = "?" */
     chaptersTotal: Int32Array;
     complete: Uint8Array;
-    /** Sanitised XHTML, or null. */
-    summary: (string | null)[];
     /** Days since epoch. */
     published: Int32Array;
     /** Days since epoch. */
@@ -81,6 +82,8 @@ export interface Library {
     /** 1 = the library holds a newer version that looks like a deletion notice. */
     notice: Uint8Array;
     history: HistoryCsr;
+    /** By summary bucket: the hash of its summaries. */
+    summaryHashes: string[];
     /** Precomputed sort permutations; `title` is built lazily (collator
      * cost) and persisted once built. */
     perm: {

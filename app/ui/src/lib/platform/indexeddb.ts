@@ -1,17 +1,19 @@
-// The cache adapter: three records in one IndexedDB object store
-// ('index' — the *decoded* Library, typed arrays structured-clone
-// near-memcpy; 'meta' — sync bookkeeping; 'reads' — the read log and its
-// ETag). Falls back to memory-only when IndexedDB won't open, so the app
+// The cache adapter: records in one IndexedDB object store ('index' — the
+// *decoded* Library, typed arrays structured-clone near-memcpy; 'meta' —
+// sync bookkeeping; 'reads' — the read log and its ETag; 'summary/NNN' —
+// one per summary bucket, so that new summaries rewrite only their
+// buckets). Falls back to memory-only when IndexedDB won't open, so the app
 // degrades to "always first-run" rather than a white screen.
 //
-// The entire IndexedDB surface is three gets and two puts, which is why
-// the promise wrappers are hand-written and not a dependency. Every
-// request is issued synchronously within its transaction — the
-// auto-close footgun cannot fire.
+// The entire IndexedDB surface is a few gets and puts, which is why the
+// promise wrappers are hand-written and not a dependency. Every request is
+// issued synchronously within its transaction — the auto-close footgun
+// cannot fire.
 
 import type { Library } from "../library/library";
 import type { CachedMeta, CachedReads, CacheStore } from "../sync/cache";
 import { createMemoryCache } from "../sync/cache";
+import type { StoredBucket } from "../sync/summaries";
 
 const DB_NAME = "rawr";
 const DB_VERSION = 1;
@@ -20,6 +22,8 @@ const STORE = "kv";
 const INDEX_KEY = "index";
 const META_KEY = "meta";
 const READS_KEY = "reads";
+const SUMMARY_PREFIX = "summary/";
+const SUMMARY_KEYS = IDBKeyRange.bound(SUMMARY_PREFIX, `${SUMMARY_PREFIX}\uffff`);
 
 export function createCache(): CacheStore {
     const backend: Promise<CacheStore> = openDb().then(
@@ -32,6 +36,8 @@ export function createCache(): CacheStore {
         writeMeta: (meta) => backend.then((b) => b.writeMeta(meta)),
         readReads: () => backend.then((b) => b.readReads()),
         writeReads: (reads) => backend.then((b) => b.writeReads(reads)),
+        readSummaries: () => backend.then((b) => b.readSummaries()),
+        writeSummaries: (buckets) => backend.then((b) => b.writeSummaries(buckets)),
         clear: () => backend.then((b) => b.clear()),
     };
 }
@@ -57,6 +63,25 @@ function idbBacked(db: IDBDatabase): CacheStore {
         },
         async writeReads(reads) {
             await kvPut(db, READS_KEY, reads);
+        },
+        readSummaries() {
+            return new Promise((resolve, reject) => {
+                const request = db.transaction(STORE, "readonly").objectStore(STORE).getAll(SUMMARY_KEYS);
+                request.onsuccess = () => resolve(request.result as StoredBucket[]);
+                request.onerror = () => reject(request.error ?? new Error("indexeddb getAll failed"));
+            });
+        },
+        writeSummaries(buckets) {
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(STORE, "readwrite");
+                const store = tx.objectStore(STORE);
+                for (const bucket of buckets) {
+                    store.put(bucket, `${SUMMARY_PREFIX}${String(bucket.bucket).padStart(3, "0")}`);
+                }
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => reject(tx.error ?? new Error("indexeddb put failed"));
+                tx.onabort = () => reject(tx.error ?? new Error("indexeddb put aborted"));
+            });
         },
         async clear() {
             db.close();

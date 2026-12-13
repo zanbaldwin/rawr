@@ -44,8 +44,8 @@ export interface Work {
     /** `null` while the author has not said. */
     chaptersTotal: number | null;
     complete: boolean;
-    /** Sanitised XHTML. */
-    summary: string | null;
+    /** Sanitised XHTML; `null` when the work has none, `undefined` while it has not arrived. */
+    summary: string | null | undefined;
     published: Day;
     updated: Day;
     /** Unix seconds. */
@@ -98,7 +98,7 @@ export function readWork(catalogue: Catalogue, row: number): Work {
         chapters: library.chapters[row]!,
         chaptersTotal: total < 0 ? null : total,
         complete: library.complete[row] === 1,
-        summary: library.summary[row] ?? null,
+        summary: catalogue.summaries[row],
         published: library.published[row]!,
         updated: library.updated[row]!,
         added: library.added[row]!,

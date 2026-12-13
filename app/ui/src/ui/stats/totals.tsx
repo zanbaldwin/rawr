@@ -2,7 +2,7 @@ import type { StorageStatsDto } from "@rawr/types/StorageStatsDto";
 import type { ReactNode } from "react";
 import { Fragment } from "react";
 import type { Totals } from "../../lib/health/health";
-import { formatBytes, formatNumber } from "../../lib/wording";
+import { formatBytes, formatCompact, formatNumber } from "../../lib/wording";
 
 interface Props {
     totals: Totals;
@@ -12,7 +12,7 @@ interface Props {
 
 /** One row of figures at the top of the sheet. They count the whole archive. */
 export function TotalsRow({ totals, storage }: Props) {
-    const { works, read, versions, fandoms, authors } = totals;
+    const { works, read, versions, words, fandoms, authors } = totals;
     const figures: readonly [string, ReactNode][] = [
         ["works held", formatNumber(works)],
         [
@@ -24,6 +24,12 @@ export function TotalsRow({ totals, storage }: Props) {
         ],
         ["unread", formatNumber(works - read)],
         ["versions held", formatNumber(versions)],
+        [
+            "words",
+            <data key="words" value={words}>
+                {formatCompact(words)}
+            </data>,
+        ],
         ["best versions, decompressed", storage ? formatBytes(storage.content_size) : "—"],
         ["files on disk", storage ? formatBytes(storage.file_size) : "—"],
         [

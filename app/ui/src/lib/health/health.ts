@@ -24,6 +24,8 @@ export interface Totals {
     works: number;
     read: number;
     versions: number;
+    /** Of the best versions. */
+    words: number;
     fandoms: number;
     authors: number;
 }
@@ -102,10 +104,12 @@ export function buildHealth(catalogue: Catalogue): Health {
 
     let read = 0;
     let versions = 0;
+    let words = 0;
     let several = 0;
     for (let row = 0; row < count; row++) {
         if (READ_STATES[states.read[row]!] !== "unread") read++;
         versions += library.versions[row]!;
+        words += library.words[row]!;
         if (library.versions[row]! > 1) several++;
     }
 
@@ -124,6 +128,7 @@ export function buildHealth(catalogue: Catalogue): Health {
             works: count,
             read,
             versions,
+            words,
             fandoms: library.dict.fandoms.length,
             authors: library.dict.authors.length,
         },

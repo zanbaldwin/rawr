@@ -29,7 +29,7 @@ const hidden = Uint8Array.from([1, 0, 0, 0, 0]);
 
 describe("health", () => {
     it("counts the whole archive", () => {
-        expect(health.totals).toEqual({ works: 5, read: 1, versions: 10, fandoms: 2, authors: 2 });
+        expect(health.totals).toEqual({ works: 5, read: 1, versions: 10, words: 25_000, fandoms: 2, authors: 2 });
         expect(health.churn.several).toBe(2);
     });
 

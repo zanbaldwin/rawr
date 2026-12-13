@@ -7,10 +7,10 @@ import type { FacetValue } from "../catalogue/facets";
 import { LENGTH_STARTS } from "../catalogue/facets";
 import type { CatalogueState } from "../catalogue/query";
 import { DEFAULT_STATE, isLanding, rangeOf, setChoices, setRange } from "../catalogue/query";
-import { startOfYear } from "../days";
 import type { PickBin, PickKey } from "./charts";
 import { LENGTH_BINS, PICK_KEYS } from "./charts";
 import type { ChartLibrary } from "./recount";
+import { yearBinRange } from "./years";
 
 /** From the first value to the last, both included. */
 export interface Span {
@@ -25,7 +25,7 @@ export type ChartKey = RangeKey | PickKey;
 export interface ChartSelection {
     /** Length bins. */
     length: Span | null;
-    /** Years of publication. */
+    /** Year bins of publication (`yearBinOf`). */
     year: Span | null;
     /** Per pick chart: the facet value keys chosen. */
     picked: Readonly<Record<PickKey, ReadonlySet<string>>>;
@@ -114,8 +114,7 @@ export function selectionState(
     let state = DEFAULT_STATE;
     if (selection.length) state = withLength(state, facets.length.values, selection.length);
     if (selection.year) {
-        const { first, last } = selection.year;
-        state = setRange(state, "published", { from: startOfYear(first), to: startOfYear(last + 1) });
+        state = setRange(state, "published", yearBinRange(selection.year.first, selection.year.last));
     }
     state = withFandoms(state, library, selection.picked.fandom);
     for (const key of ["rating", "status", "read"] as const) {

@@ -12,7 +12,7 @@ import type { CatalogueState, Sort } from "../catalogue/query";
 import { countMatches, DEFAULT_STATE, setChoice } from "../catalogue/query";
 import { READ_STATES, STATUSES } from "../catalogue/work-states";
 import type { Day } from "../days";
-import { startOfYear, yearOf } from "../days";
+import { yearBinOf, yearBinRange } from "../stats/years";
 
 /** A count, and the catalogue state that shows the works it counts. */
 export interface Tally {
@@ -149,11 +149,11 @@ function staleYearsOf({ library, states, today }: Catalogue): Omit<Health["stale
     const since = staleBefore(today);
     const staleYears: number[] = [];
     for (let row = 0; row < library.count; row++) {
-        if (STATUSES[states.status[row]!] === "stale") staleYears.push(yearOf(library.updated[row]!));
+        if (STATUSES[states.status[row]!] === "stale") staleYears.push(yearBinOf(library.updated[row]!));
     }
     if (staleYears.length === 0) return { since, years: [] };
     const from = staleYears.reduce((a, b) => Math.min(a, b));
-    const perYear = new Uint32Array(yearOf(since) - from + 1);
+    const perYear = new Uint32Array(yearBinOf(since) - from + 1);
     for (const year of staleYears) perYear[year - from] = perYear[year - from]! + 1;
     return {
         since,
@@ -164,7 +164,7 @@ function staleYearsOf({ library, states, today }: Catalogue): Omit<Health["stale
                 count: stale,
                 state: {
                     ...including("status", ["stale"], "updated-old"),
-                    ranges: { updated: { from: startOfYear(year), to: startOfYear(year + 1) } },
+                    ranges: { updated: yearBinRange(year, year) },
                 },
             };
         }),

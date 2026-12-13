@@ -12,10 +12,12 @@ import { buildChartColumns } from "./charts";
 import { countLibrary, recount } from "./recount";
 import type { ChartSelection } from "./selection";
 import { brush, isPicked, NO_CHART_SELECTION, pressBin, pressPick, selectionState } from "./selection";
+import { PRE_AO3 } from "./years";
 
 const DAY_S = 86_400;
 
-// Ratings: General 0, Teen 1, Mature 2. Read: the work 900,000,003 was read before its newest version landed.
+// Ratings: General 0, Teen 1, Mature 2. Read: the work 900,000,003 was read before its newest version landed. The last
+// work came to AO3 from an older archive.
 const catalogue = catalogueWith(
     [
         { words: 300, rating: 0, published: isoToDays("2012-03-01"), added: isoToDays("2020-01-05") * DAY_S },
@@ -26,11 +28,12 @@ const catalogue = catalogueWith(
         { words: 50_000, rating: 0, complete: false, updated: TODAY - 5 },
         { words: 120_000, rating: 1 },
         { words: 250_000, rating: 0, fandoms: [0, 1] },
+        { words: 3_000, rating: 1, published: isoToDays("1950-05-01") },
     ],
     new Map([[900_000_003, { full: 1, updates: 0, last: isoToDays("2021-01-01") }]]),
 );
 /** The work with 9,999 words is hidden: the charts and the catalogue both leave it out. */
-const hidden = Uint8Array.from([0, 0, 1, 0, 0, 0, 0, 0]);
+const hidden = Uint8Array.from([0, 0, 1, 0, 0, 0, 0, 0, 0]);
 
 function picking(key: PickKey, labels: readonly string[], within: Catalogue = catalogue): ChartSelection {
     const { bins } = buildChartColumns(within).picks[key];
@@ -53,6 +56,8 @@ describe("the catalogue state of a chart selection", () => {
         ["lengths between its edges", brush(NO_CHART_SELECTION, "length", 4, 6)],
         ["the longest lengths", pressBin(NO_CHART_SELECTION, "length", 9, false)],
         ["published years", brush(NO_CHART_SELECTION, "year", 2014, 2015)],
+        ["the pre-AO3 column", pressBin(NO_CHART_SELECTION, "year", PRE_AO3, false)],
+        ["pre-AO3 to 2014", brush(NO_CHART_SELECTION, "year", PRE_AO3, 2014)],
         ["ratings", picking("rating", ["General", "Teen"])],
         ["a status", picking("status", ["Stale work in progress"])],
         ["a read state", picking("read", ["Updated since read"])],

@@ -5,9 +5,9 @@
 import type { Catalogue } from "../catalogue/catalogue";
 import type { Facet, FacetKey, FacetValue } from "../catalogue/facets";
 import { binOf, csrOf } from "../catalogue/facets";
-import { yearOf } from "../days";
 import type { Csr } from "../library/library";
 import { plural } from "../wording";
+import { yearBinOf } from "./years";
 
 /** Where each length bin starts, in words: a log scale. The last bin runs on without an end. */
 export const LENGTH_BINS: readonly number[] = [0, 500, 1_000, 2_000, 5_000, 10_000, 20_000, 50_000, 100_000, 200_000];
@@ -43,7 +43,7 @@ export interface PickChart {
 export interface ChartColumns {
     /** Bin `b` holds the works from `LENGTH_BINS[b]` words up to the next bin's start. */
     length: RangeChart;
-    /** Bin `b` holds the works published in the year `from + b`. */
+    /** Bin `b` holds the works published in the year bin `from + b` (`yearBinOf`). */
     year: RangeChart;
     picks: Readonly<Record<PickKey, PickChart>>;
 }
@@ -52,7 +52,7 @@ export interface ChartColumns {
 const TOP_FANDOMS = 20;
 
 function yearChart(days: ArrayLike<number>): RangeChart {
-    const years = Uint16Array.from(days, yearOf);
+    const years = Uint16Array.from(days, yearBinOf);
     if (years.length === 0) return { from: 0, bins: 0, column: years };
     const from = years.reduce((a, b) => Math.min(a, b));
     const to = years.reduce((a, b) => Math.max(a, b));

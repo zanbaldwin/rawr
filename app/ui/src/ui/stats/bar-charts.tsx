@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import type { Health } from "../../lib/health/health";
+import { PRE_AO3, yearBinLabel } from "../../lib/stats/years";
 import { formatNumber, plural } from "../../lib/wording";
 import { Icon } from "../icon";
 import { shareStyle } from "../share";
@@ -30,7 +31,7 @@ export function StaleYears({ stale, onJump }: { stale: Health["stale"]; onJump: 
     const { all, since, years } = stale;
     const most = Math.max(0, ...years.map((year) => year.count));
     const ticks = years.flatMap(({ year }, index) =>
-        index % 3 === 0 || index === years.length - 1 ? [{ column: index + 1, text: String(year) }] : [],
+        index % 3 === 0 || index === years.length - 1 ? [{ column: index + 1, text: yearBinLabel(year) }] : [],
     );
     return (
         <figure id="stale-years" aria-labelledby="stale-title">
@@ -46,7 +47,7 @@ export function StaleYears({ stale, onJump }: { stale: Health["stale"]; onJump: 
                     <li key={year} style={shareStyle(count, most)}>
                         <button
                             type="button"
-                            aria-label={`Last updated in ${year}: ${plural(count, "stale work")}`}
+                            aria-label={`Last updated ${year === PRE_AO3 ? "before AO3" : `in ${year}`}: ${plural(count, "stale work")}`}
                             onClick={() => onJump(state)}
                         />
                     </li>

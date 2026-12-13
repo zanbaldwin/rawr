@@ -5,6 +5,7 @@ import { countMatches } from "../catalogue/query";
 import { isoToDays } from "../days";
 import { decode } from "../library/decode";
 import { indexWith } from "../library/fixture";
+import { PRE_AO3 } from "../stats/years";
 import type { FandomMeasure, Tally } from "./health";
 import { buildHealth } from "./health";
 
@@ -52,6 +53,22 @@ describe("health", () => {
             [2021, 1],
             [2022, 0],
         ]);
+    });
+
+    it("gives a stale work last updated before AO3 opened the first bar", () => {
+        const old = catalogueWith([
+            { id: 900_000_001, complete: false, published: isoToDays("1999-01-01"), updated: isoToDays("2001-06-01") },
+            { id: 900_000_002, complete: false, published: isoToDays("2008-11-01"), updated: isoToDays("2008-11-01") },
+            { id: 900_000_003, complete: false, published: isoToDays("2010-02-01"), updated: isoToDays("2010-02-01") },
+        ]);
+        const { years } = buildHealth(old).stale;
+        expect(years.slice(0, 4).map(({ year, count }) => [year, count])).toEqual([
+            [PRE_AO3, 1],
+            [2008, 1],
+            [2009, 0],
+            [2010, 1],
+        ]);
+        for (const { count, state } of years) expect(countMatches(old, state, new Uint8Array(3))).toBe(count);
     });
 
     it("adds up each work under its first fandom, largest first", () => {

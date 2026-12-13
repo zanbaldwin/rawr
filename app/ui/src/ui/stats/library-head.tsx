@@ -6,6 +6,7 @@ import { PICK_KEYS } from "../../lib/stats/charts";
 import type { ChartLibrary, Recount } from "../../lib/stats/recount";
 import type { ChartKey, ChartSelection } from "../../lib/stats/selection";
 import { clearChart, clearCharts, isPicked, selectionState } from "../../lib/stats/selection";
+import { yearBinLabel } from "../../lib/stats/years";
 import { formatNumber } from "../../lib/wording";
 import { useApp } from "../app-context";
 import { Icon } from "../icon";
@@ -27,7 +28,7 @@ function filtersOf({ facets }: Catalogue, columns: ChartColumns, selection: Char
     }
     if (selection.year) {
         const { first, last } = selection.year;
-        const text = first === last ? `${first}` : `${first}–${last}`;
+        const text = first === last ? yearBinLabel(first) : `${yearBinLabel(first)}–${yearBinLabel(last)}`;
         filters.push({ key: "year", kind: facets.published.label, text });
     }
     for (const key of PICK_KEYS) {

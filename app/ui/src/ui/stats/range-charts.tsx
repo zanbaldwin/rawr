@@ -4,6 +4,7 @@ import type { RangeChart } from "../../lib/stats/charts";
 import { scaleOf } from "../../lib/stats/scale";
 import type { ChartSelection, RangeKey } from "../../lib/stats/selection";
 import { brush, pressBin } from "../../lib/stats/selection";
+import { PRE_AO3, yearBinLabel } from "../../lib/stats/years";
 import { formatNumber } from "../../lib/wording";
 import { useApp } from "../app-context";
 import { ghostStyle } from "../share";
@@ -122,7 +123,7 @@ export function LengthChart(props: ChartProps) {
 function yearTicks({ from, bins }: RangeChart): Tick[] {
     return Array.from({ length: bins }, (_, bin) => bin)
         .filter((bin) => bins < 10 || (bin % 4 === 0 && bin < bins - 2) || bin === bins - 1)
-        .map((bin) => ({ column: bin + 1, text: String(from + bin) }));
+        .map((bin) => ({ column: bin + 1, text: yearBinLabel(from + bin) }));
 }
 
 /** `facet`: the catalogue's facet of the publication date, whose name the bars use. */
@@ -136,7 +137,10 @@ export function YearChart({ facet, ...props }: ChartProps & { facet: Facet }) {
             note={<small>published · drag to select</small>}
             noun="year"
             rangeKey="year"
-            binText={(bin) => `${facet.label} in ${chart.from + bin}`}
+            binText={(bin) => {
+                const year = chart.from + bin;
+                return year === PRE_AO3 ? `${facet.label} before AO3` : `${facet.label} in ${year}`;
+            }}
             ticks={yearTicks(chart)}
         />
     );

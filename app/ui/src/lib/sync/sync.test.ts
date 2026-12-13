@@ -30,7 +30,7 @@ function indexBody(): string {
 
 interface Harness {
     deps: SyncDeps;
-    calls: { headers: Record<string, string>; cache: string }[];
+    calls: { url: string; headers: Record<string, string>; cache: string }[];
     respond: (init: FakeResponseInit | Error) => void;
     clock: { now: number };
 }
@@ -40,8 +40,9 @@ function harness(queue: (FakeResponseInit | Error)[] = []): Harness {
     const pending = [...queue];
     const clock = { now: 1_800_000_000_000 };
     const deps: SyncDeps = {
-        fetchImpl: (_, init) => {
+        fetchImpl: (url, init) => {
             calls.push({
+                url: String(url),
                 headers: (init?.headers as Record<string, string>) ?? {},
                 cache: String(init?.cache),
             });
@@ -151,17 +152,18 @@ describe("sync engine", () => {
         expect(h.calls.length).toBe(3);
     });
 
-    it("the manual path uses cache:reload, the routine path no-store", async () => {
+    it("asks the server to rebuild only on the manual refresh, never on boot or a routine check", async () => {
         const h = harness([{ status: 200, etag: '"abc-br"', body: indexBody() }, { status: 304 }, { status: 304 }]);
         const sync = createSync(h.deps);
-        await sync.boot(); // first run: no data yet → no-store even though forced
+        await sync.boot();
         await sync.revalidate(); // join boot's un-awaited initial sync
-        expect(h.calls[0]?.cache).toBe("no-store");
+        expect(h.calls[0]?.url).toBe("/api/v1/index");
         await sync.refresh();
-        expect(h.calls[1]?.cache).toBe("reload");
+        expect(h.calls[1]?.url).toBe("/api/v1/index?refresh=1");
         h.clock.now += 120_000;
         await sync.revalidate();
-        expect(h.calls[2]?.cache).toBe("no-store");
+        expect(h.calls[2]?.url).toBe("/api/v1/index");
+        expect(h.calls.map((call) => call.cache)).toEqual(["no-store", "no-store", "no-store"]);
     });
 });
 

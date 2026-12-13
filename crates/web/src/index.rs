@@ -157,7 +157,7 @@ impl IndexCache {
 
     /// Return the current snapshot, rebuilding when the change token (or
     /// generation) moved. `force` skips tier 1 entirely — the manual
-    /// refresh path (`Cache-Control: no-cache`).
+    /// refresh path (`?refresh=1`).
     pub async fn current(
         &self,
         cache: &Repository,

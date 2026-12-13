@@ -3,15 +3,24 @@
 use crate::error::WebError;
 use crate::index::{CACHE_CONTROL_REVALIDATE, Encoding};
 use crate::state::AppState;
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 
-pub async fn index(State(state): State<AppState>, headers: HeaderMap) -> std::result::Result<Response, WebError> {
-    // `fetch(url, {cache:'reload'})` — the client's manual refresh —
-    // sends `Cache-Control: no-cache`; that is the tier-1 bypass.
-    let force =
-        headers.get(header::CACHE_CONTROL).and_then(|v| v.to_str().ok()).is_some_and(|v| v.contains("no-cache"));
+#[derive(serde::Deserialize)]
+pub struct IndexQuery {
+    /// `?refresh=1`: the client's manual refresh, the tier-1 bypass. Not `Cache-Control: no-cache`, which browsers
+    /// add on their own to every `no-store` or conditional fetch.
+    #[serde(default)]
+    refresh: Option<u8>,
+}
+
+pub async fn index(
+    State(state): State<AppState>,
+    Query(query): Query<IndexQuery>,
+    headers: HeaderMap,
+) -> std::result::Result<Response, WebError> {
+    let force = query.refresh == Some(1);
     let cached = state.index.current(&state.cache, &state.target, &state.fandoms, force).await?;
     let encoding = Encoding::negotiate(&headers);
     let etag = cached.etag(encoding);

@@ -58,14 +58,21 @@ export interface SyncDeps {
     timeout: (ms: number) => AbortSignal;
 }
 
+interface RevalidateOptions {
+    /** Ask even within the staleness window. */
+    force?: boolean;
+    /** Ask the server to rebuild the index even when its change detection sees no change. */
+    rebuild?: boolean;
+}
+
 export interface Sync {
     syncStore: Store<SyncState>;
     libraryStore: Store<Library | null>;
     boot: () => Promise<void>;
     /** Coalesced; respects the staleness window unless forced. */
-    revalidate: (opts?: { force?: boolean }) => Promise<void>;
+    revalidate: (opts?: RevalidateOptions) => Promise<void>;
     /** The manual button: bypasses the window AND the server's tier-1
-     * change detection (`cache: 'reload'` sends Cache-Control: no-cache). */
+     * change detection (`?refresh=1`). */
     refresh: () => Promise<void>;
     /** Abort any in-flight request (app going to background). */
     abort: () => void;
@@ -103,18 +110,18 @@ export function createSync(deps: SyncDeps): Sync {
         void revalidate({ force: true });
     }
 
-    function revalidate(opts: { force?: boolean } = {}): Promise<void> {
+    function revalidate(opts: RevalidateOptions = {}): Promise<void> {
         if (inFlight) return inFlight;
         const state = syncStore.get();
         const fresh = state.checkedAt !== null && deps.now() / 1000 - state.checkedAt < MIN_INTERVAL_S;
         if (!opts.force && fresh) return Promise.resolve();
-        inFlight = doSync(Boolean(opts.force)).finally(() => {
+        inFlight = doSync(Boolean(opts.rebuild)).finally(() => {
             inFlight = null;
         });
         return inFlight;
     }
 
-    async function doSync(force: boolean): Promise<void> {
+    async function doSync(rebuild: boolean): Promise<void> {
         controller = new AbortController();
         const hasData = libraryStore.get() !== null;
         const etag = syncStore.get().etag;
@@ -126,12 +133,11 @@ export function createSync(deps: SyncDeps): Sync {
                 ? AbortSignal.any([controller.signal, deps.timeout(REVALIDATE_TIMEOUT_MS)])
                 : controller.signal;
         try {
-            const response = await deps.fetchImpl("/api/v1/index", {
+            const response = await deps.fetchImpl(rebuild ? "/api/v1/index?refresh=1" : "/api/v1/index", {
                 headers,
-                // Routine: no-store stops the HTTP cache handing back an opaque
-                // 200 that would silently break age tracking. Forced: reload
-                // sends Cache-Control: no-cache — the server's rebuild bypass.
-                cache: force && hasData ? "reload" : "no-store",
+                // no-store stops the HTTP cache handing back an opaque 200 that
+                // would silently break age tracking.
+                cache: "no-store",
                 signal,
             });
             const nowS = Math.round(deps.now() / 1000);
@@ -192,7 +198,7 @@ export function createSync(deps: SyncDeps): Sync {
         libraryStore,
         boot,
         revalidate,
-        refresh: () => revalidate({ force: true }),
+        refresh: () => revalidate({ force: true, rebuild: true }),
         abort: () => controller?.abort(),
         clear: async () => {
             await deps.cache.clear();

@@ -12,6 +12,21 @@ describe("normalise and searchTerms", () => {
         expect(normalise("Café  Crème—Brûlée!")).toBe("cafe creme brulee ");
     });
 
+    it("folds plain text the same way as the full rule, for every character of the plain ranges", () => {
+        const full = (text: string) =>
+            text
+                .normalize("NFD")
+                .replace(/\p{M}/gu, "")
+                .toLowerCase()
+                .replace(/[^\p{L}\p{N}]+/gu, " ");
+        const plain = [
+            ...Array.from({ length: 0xc0 }, (_, code) => code),
+            ...Array.from({ length: 0x70 }, (_, at) => 0x2000 + at),
+        ].map((code) => `x${String.fromCharCode(code)}y`);
+        for (const text of plain) expect(normalise(text)).toBe(full(text));
+        expect(normalise("Naïve “Café” — ½ ²")).toBe(full("Naïve “Café” — ½ ²"));
+    });
+
     it("takes each word of a query once, in the order typed", () => {
         expect(searchTerms("  The the CAFÉ, the ")).toEqual(["the", "cafe"]);
         expect(searchTerms(" — ")).toEqual([]);

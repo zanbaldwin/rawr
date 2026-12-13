@@ -11,8 +11,16 @@ const MARKS = /\p{M}/gu;
 const SEPARATORS = /[^\p{L}\p{N}]+/gu;
 const WORD_CHARACTER = /[\p{L}\p{N}]/u;
 
+/** ASCII, the punctuation and signs of Latin-1, and General Punctuation (dashes, curly quotes): nearly all the text of
+ * a library. None of it decomposes into a letter and a mark. */
+const PLAIN = /^[^\u00c0-\u1fff\u2070-\uffff]*$/;
+/** In plain text after `toLowerCase`, the same characters as `SEPARATORS`, without its cost: the Unicode property
+ * test is most of `normalise`'s time. */
+const PLAIN_SEPARATORS = /[^a-z0-9\u00aa\u00b2\u00b3\u00b5\u00b9\u00ba\u00bc-\u00be]+/g;
+
 /** Case and diacritics folded away; each run of other characters becomes one space. */
 export function normalise(text: string): string {
+    if (PLAIN.test(text)) return text.toLowerCase().replace(PLAIN_SEPARATORS, " ");
     return text.normalize("NFD").replace(MARKS, "").toLowerCase().replace(SEPARATORS, " ");
 }
 

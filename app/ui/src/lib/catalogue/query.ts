@@ -8,7 +8,7 @@ import type { Catalogue } from "./catalogue";
 import type { Facet, FacetKey, RangeFacetKey } from "./facets";
 import { FACET_KEYS } from "./facets";
 import type { SearchFields } from "./search";
-import { search, searchTerms } from "./search";
+import { narrows, search, searchTerms } from "./search";
 
 export type Choice = "include" | "exclude";
 
@@ -234,16 +234,16 @@ function order(library: Library, sort: Sort): { rows: Uint32Array; reverse: bool
     }
 }
 
-/** The last search per library. A facet click keeps the search words, so it need not search again. */
-const lastSearch = new WeakMap<SearchFields, { terms: string; scores: Uint32Array }>();
+/** The last search per library. A facet click keeps the search words, so it need not search again; a word typed on
+ * searches only the works that matched before it. */
+const lastSearch = new WeakMap<SearchFields, { terms: readonly string[]; scores: Uint32Array }>();
 
 function scoresFor(fields: SearchFields, terms: readonly string[]): Uint32Array | null {
     if (terms.length === 0) return null;
-    const key = terms.join(" ");
     const last = lastSearch.get(fields);
-    if (last?.terms === key) return last.scores;
-    const scores = search(fields, terms);
-    lastSearch.set(fields, { terms: key, scores });
+    if (last && last.terms.join(" ") === terms.join(" ")) return last.scores;
+    const scores = search(fields, terms, last && narrows(last.terms, terms) ? last.scores : null);
+    lastSearch.set(fields, { terms, scores });
     return scores;
 }
 

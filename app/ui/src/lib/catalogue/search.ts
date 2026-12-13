@@ -65,13 +65,20 @@ export function buildSearchFields(library: Library, textOf: TextOf): SearchField
     return fields;
 }
 
-/** Each work's score for `terms`: 0 when some term starts no word in any field. */
-export function search(fields: SearchFields, terms: readonly string[]): Uint32Array {
+/** True when each of `before` starts one of `after`: then every work that `after` matches, `before` matched. */
+export function narrows(before: readonly string[], after: readonly string[]): boolean {
+    return before.every((term) => after.some((next) => next.startsWith(term)));
+}
+
+/** Each work's score for `terms`: 0 when some term starts no word in any field. With `within`, the scores of terms
+ * that `terms` narrows, only the works it matched are searched. */
+export function search(fields: SearchFields, terms: readonly string[], within: Uint32Array | null = null): Uint32Array {
     const count = fields.title.length;
     const scores = new Uint32Array(count);
     const starts = terms.map((term) => ` ${term}`);
     const phrase = terms.length > 1 ? ` ${terms.join(" ")}` : null;
     for (let row = 0; row < count; row++) {
+        if (within !== null && within[row] === 0) continue;
         const title = fields.title[row]!;
         let score = 0;
         for (const start of starts) {

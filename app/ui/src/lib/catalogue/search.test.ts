@@ -3,7 +3,7 @@ import { decode } from "../library/decode";
 import type { SyntheticWork } from "../library/fixture";
 import { indexWith } from "../library/fixture";
 import type { TextOf } from "./search";
-import { buildSearchFields, highlight, normalise, search, searchTerms } from "./search";
+import { buildSearchFields, highlight, narrows, normalise, search, searchTerms } from "./search";
 
 function scores(works: SyntheticWork[], query: string, textOf: TextOf = (html) => html): number[] {
     return Array.from(search(buildSearchFields(decode(indexWith(works)), textOf), searchTerms(query)));
@@ -58,6 +58,29 @@ describe("search", () => {
 
     it("searches the plain text of a summary", () => {
         expect(scores([{ summary: "<p>ignored</p>" }], "parsed", () => "parsed words")).toEqual([2]);
+    });
+});
+
+describe("a search that narrows the last one", () => {
+    it("narrows when each earlier word starts a new one", () => {
+        expect(narrows(["co"], ["cof"])).toBe(true);
+        expect(narrows(["co"], ["tea", "coffee"])).toBe(true);
+        expect(narrows(["coffee"], ["co"])).toBe(false);
+        expect(narrows(["co", "tea"], ["coffee"])).toBe(false);
+    });
+
+    it("gives the same scores from the last matches as from every work", () => {
+        const works: SyntheticWork[] = [
+            { title: "Coffee Shop" },
+            { title: "Cold Tea", tags: [2] },
+            { title: "Tea", summary: "A coffee story" },
+            { title: "Cocoa" },
+        ];
+        const fields = buildSearchFields(decode(indexWith(works)), (html) => html);
+        const before = search(fields, ["co"]);
+        for (const terms of [["cof"], ["coffee", "shop"], ["tea", "co"]]) {
+            expect(Array.from(search(fields, terms, before))).toEqual(Array.from(search(fields, terms)));
+        }
     });
 });
 

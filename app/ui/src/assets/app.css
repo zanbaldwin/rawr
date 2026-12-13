@@ -4204,6 +4204,21 @@ main {
             grid-column: auto;
         }
     }
+    @media (max-width: 1099px) and (min-width: 761px) {
+        #totals {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+        #totals dd:nth-of-type(n + 5) {
+            grid-row: 3;
+            padding-top: 0.6rem;
+        }
+        #totals dt:nth-of-type(n + 5) {
+            grid-row: 4;
+        }
+        #totals :is(dd, dt):nth-of-type(5) {
+            border-left: 0;
+        }
+    }
     @media (max-width: 760px) {
         --plot: 7rem;
         & > header {

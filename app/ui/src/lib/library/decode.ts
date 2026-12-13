@@ -8,10 +8,10 @@ import type { Csr, HistoryCsr, Library, SeriesCsr } from "./library";
 
 /** Bump whenever this module's output shape changes; cached copies with
  * another value are discarded and refetched. */
-export const SCHEMA = 2;
+export const SCHEMA = 3;
 
 /** The wire `format` this decoder understands. */
-const WIRE_FORMAT = 2;
+const WIRE_FORMAT = 3;
 
 export class DecodeError extends Error {}
 
@@ -27,7 +27,6 @@ export function assertIndexPayload(index: LibraryIndex): void {
     const columns: [string, { length: number }][] = [
         ["id", w.id],
         ["hash", w.hash],
-        ["cid", w.cid],
         ["title", w.title],
         ["authors", w.authors],
         ["fandoms", w.fandoms],
@@ -155,7 +154,6 @@ export function decode(index: LibraryIndex): Library {
         },
         id: Uint32Array.from(w.id),
         hash: w.hash,
-        cid: w.cid,
         title: w.title,
         titleLower: w.title.map((t) => t.toLowerCase()),
         authors: toCsr(w.authors),

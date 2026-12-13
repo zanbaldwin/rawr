@@ -30,7 +30,7 @@ type File = FileInfo<Processed>;
 
 /// Bump when the wire shape changes incompatibly; the client refuses
 /// payloads with an unexpected value and re-syncs.
-pub const INDEX_FORMAT: u32 = 2;
+pub const INDEX_FORMAT: u32 = 3;
 
 /// Bump when the `/versions` wire shape changes incompatibly.
 pub const VERSIONS_FORMAT: u32 = 1;
@@ -238,9 +238,6 @@ pub struct WorkColumns {
     pub id: Vec<u32>,
     /// crc32 of the best version, `{:08x}` — rawr's short display id.
     pub hash: Vec<String>,
-    /// Full 64-hex content hash of the best version; addresses the
-    /// immutable EPUB URL.
-    pub cid: Vec<String>,
     pub title: Vec<String>,
     /// Indices into `dict.authors`.
     pub authors: Vec<Vec<u32>>,
@@ -354,7 +351,6 @@ impl LibraryIndex {
         let mut columns = WorkColumns {
             id: Vec::with_capacity(works.len()),
             hash: Vec::with_capacity(works.len()),
-            cid: Vec::with_capacity(works.len()),
             title: Vec::with_capacity(works.len()),
             authors: Vec::with_capacity(works.len()),
             fandoms: Vec::with_capacity(works.len()),
@@ -383,7 +379,6 @@ impl LibraryIndex {
             // A silent wrap here would corrupt every URL for the work.
             columns.id.push(u32::try_from(*work_id).or_raise(|| ErrorKind::Index)?);
             columns.hash.push(format!("{:08x}", best.crc32));
-            columns.cid.push(best.hash.clone());
             columns.title.push(m.title.clone());
             columns.authors.push(m.authors.iter().map(|a| authors.intern(&author_entry(a))).collect());
             // Canonicalise, then dedupe: a work tagged with two aliases of

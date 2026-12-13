@@ -30,8 +30,6 @@ export interface Work {
     id: number;
     /** The short display ID of the best version. */
     hash: string;
-    /** The content hash of the best version, which addresses its EPUB. */
-    cid: string;
     title: string;
     authors: readonly AuthorEntry[];
     fandoms: readonly string[];
@@ -88,7 +86,6 @@ export function readWork(catalogue: Catalogue, row: number): Work {
         row,
         id: library.id[row]!,
         hash: library.hash[row]!,
-        cid: library.cid[row]!,
         title: library.title[row]!,
         authors: Array.from(valuesOf(library.authors, row), (author) => dict.authors[author]!),
         fandoms: Array.from(valuesOf(library.fandoms, row), (fandom) => dict.fandoms[fandom]!),

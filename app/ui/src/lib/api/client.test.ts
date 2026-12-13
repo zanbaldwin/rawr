@@ -9,7 +9,7 @@ function answering(status: number, body: string): Fetch {
 describe("api client", () => {
     it("gives the decoded body of a success", async () => {
         const api = createApi(answering(200, '{"dry_run":true,"target":"books","path":"a.epub"}'));
-        expect(await api.exportVersion("c1d")).toEqual({
+        expect(await api.exportWork(900_000_001)).toEqual({
             kind: "ok",
             value: { dry_run: true, target: "books", path: "a.epub" },
         });

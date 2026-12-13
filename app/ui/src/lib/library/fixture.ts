@@ -8,7 +8,7 @@ import type { VersionPoint } from "@rawr/types/VersionPoint";
 /** A small but structurally complete payload. */
 export function syntheticIndex(): LibraryIndex {
     return {
-        format: 2,
+        format: 3,
         snapshot: "abc123",
         generated_at: 1_800_000_000,
         target: "local",
@@ -51,7 +51,6 @@ export function syntheticIndex(): LibraryIndex {
         works: {
             id: [100, 200, 300, 400],
             hash: ["00000064", "000000c8", "0000012c", "00000190"],
-            cid: ["c".repeat(64), "d".repeat(64), "e".repeat(64), "f".repeat(64)],
             title: ["Beta Work", "alpha work", "Charlie Work", "10 Things"],
             authors: [[0], [1], [0, 1], []],
             fandoms: [[0], [1], [0, 1], [0]],
@@ -120,7 +119,6 @@ export function indexWith(works: readonly SyntheticWork[]): LibraryIndex {
         works: {
             id: column((work, row) => work.id ?? 900_000_000 + row),
             hash: column((_, row) => row.toString(16).padStart(8, "0")),
-            cid: column((_, row) => row.toString(16).padStart(64, "0")),
             title: column((work, row) => work.title ?? `Work ${row}`),
             authors: column((work) => work.authors ?? [0]),
             fandoms: column((work) => work.fandoms ?? [0]),

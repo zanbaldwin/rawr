@@ -15,7 +15,7 @@ export interface Api {
     /** The versions and files the library holds for one work. */
     work: (id: number) => Promise<ApiResult<WorkDetail>>;
     /** Writes one version to the export target. */
-    exportVersion: (cid: string) => Promise<ApiResult<ExportResponse>>;
+    exportWork: (workId: number) => Promise<ApiResult<ExportResponse>>;
     /** The library scan that runs, or the last one. */
     scan: () => Promise<ApiResult<ScanStatusDto>>;
     /** Starts a scan of the library storage, or joins the one that runs. */
@@ -24,9 +24,9 @@ export interface Api {
     storage: () => Promise<ApiResult<StorageStatsDto>>;
 }
 
-/** The immutable download address of one version, by its content hash. */
-export function epubUrl(cid: string): string {
-    return `/api/v1/versions/${cid}/download.epub`;
+/** The download address of a work's best version. */
+export function epubUrl(workId: number): string {
+    return `/api/v1/works/${workId}/download.epub`;
 }
 
 /** The message in an error response's JSON body, if it has one. */
@@ -51,7 +51,7 @@ export function createApi(fetchImpl: Fetch): Api {
 
     return {
         work: (id) => call(`/api/v1/works/${id}`, {}),
-        exportVersion: (cid) => call(`/api/v1/versions/${cid}/export`, { method: "POST" }),
+        exportWork: (workId) => call(`/api/v1/works/${workId}/export`, { method: "POST" }),
         scan: () => call("/api/v1/scan", {}),
         startScan: () => call("/api/v1/scan", { method: "POST" }),
         storage: () => call("/api/v1/stats", {}),

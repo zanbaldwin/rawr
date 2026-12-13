@@ -20,12 +20,7 @@ id: Array<number>,
 /**
  * crc32 of the best version, `{:08x}` — rawr's short display id.
  */
-hash: Array<string>, 
-/**
- * Full 64-hex content hash of the best version; addresses the
- * immutable EPUB URL.
- */
-cid: Array<string>, title: Array<string>, 
+hash: Array<string>, title: Array<string>, 
 /**
  * Indices into `dict.authors`.
  */

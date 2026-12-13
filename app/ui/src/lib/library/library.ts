@@ -53,8 +53,6 @@ export interface Library {
     id: Uint32Array;
     /** crc32 short display id, 8-hex. */
     hash: string[];
-    /** Full content hash, addresses the immutable EPUB URL. */
-    cid: string[];
     title: string[];
     titleLower: string[];
     authors: Csr;

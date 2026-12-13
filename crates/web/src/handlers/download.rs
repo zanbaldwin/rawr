@@ -1,14 +1,16 @@
 //! EPUB downloads.
 //!
 //! Two routes, both ending in `.epub` (WebKit sniffs the extension):
-//! `/works/{work_id}/download.epub` is the mutable best-version pointer;
-//! `/versions/{cid}/download.epub` is content-addressed and immutable —
-//! the one the SPA links to. Safari probes with `Range: bytes=0-1` and
+//! `/works/{work_id}/download.epub` is the mutable best-version pointer —
+//! the one the SPA links to, as the index no longer carries content
+//! hashes; `/versions/{cid}/download.epub` is content-addressed and
+//! immutable. Safari probes with `Range: bytes=0-1` and
 //! then fetches the remainder, so renders land in a single-entry cache
 //! keyed `cid-RENDERER_REV` and single ranges get an honest 206.
 //!
 //! `POST /versions/{cid}/export` renders the same EPUB and writes it to
-//! the export target at the export template's path.
+//! the export target at the export template's path;
+//! `POST /works/{work_id}/export` does that for the best version.
 
 use crate::dto::ExportResponse;
 use crate::error::{ErrorKind, WebError};
@@ -80,8 +82,29 @@ pub async fn export_epub(
         .await
         .or_raise(|| ErrorKind::Cache)?
         .ok_or_raise(|| ErrorKind::NotFound)?;
-    let bytes = rendered(&state, &version, &files).await?;
-    let path = state.export_paths.generate(&version, "epub", None).or_raise(|| ErrorKind::Export)?;
+    export(&state, &version, &files).await
+}
+
+pub async fn export_best(
+    State(state): State<AppState>,
+    Path(work_id): Path<u64>,
+) -> std::result::Result<Json<ExportResponse>, WebError> {
+    let (version, files) = state
+        .cache
+        .get_best_for_work_id(work_id)
+        .await
+        .or_raise(|| ErrorKind::Cache)?
+        .ok_or_raise(|| ErrorKind::NotFound)?;
+    export(&state, &version, &files).await
+}
+
+async fn export(
+    state: &AppState,
+    version: &Version,
+    files: &[File],
+) -> std::result::Result<Json<ExportResponse>, WebError> {
+    let bytes = rendered(state, version, files).await?;
+    let path = state.export_paths.generate(version, "epub", None).or_raise(|| ErrorKind::Export)?;
     state.export.write(&path, &bytes).await.or_raise(|| ErrorKind::Export)?;
     Ok(Json(ExportResponse {
         dry_run: state.dry_run,

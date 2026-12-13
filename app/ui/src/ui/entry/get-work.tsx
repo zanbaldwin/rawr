@@ -21,7 +21,7 @@ export function useExport(): { exporting: boolean; exportWork: (work: Work) => P
         exporting,
         async exportWork(work) {
             setExporting(true);
-            const result = await api.exportVersion(work.cid);
+            const result = await api.exportWork(work.id);
             setExporting(false);
             return { text: describeExport(result), failed: result.kind !== "ok" };
         },
@@ -45,7 +45,7 @@ export function GetWork({ work, busy, onExport, short }: Props) {
         <>
             <li>
                 <a
-                    href={reachable ? epubUrl(work.cid) : undefined}
+                    href={reachable ? epubUrl(work.id) : undefined}
                     target="_blank"
                     rel="noopener"
                     aria-disabled={!reachable || undefined}

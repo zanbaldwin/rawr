@@ -45,7 +45,7 @@ pub struct Inner {
     pub target: String,
     pub fandoms: FandomConfig,
     pub dry_run: bool,
-    pub index: IndexCache,
+    pub index: Arc<IndexCache>,
     pub versions: VersionsCache,
     /// Single-entry render cache keyed `"{cid}-{renderer version}"` —
     /// Safari's range probe re-requests the same EPUB immediately.
@@ -96,7 +96,7 @@ impl AppState {
             target: config.library.targets.import.clone(),
             fandoms: config.fandoms.clone(),
             dry_run,
-            index: IndexCache::new(),
+            index: Arc::new(IndexCache::new()),
             versions: VersionsCache::default(),
             epub_cache: tokio::sync::RwLock::new(None),
             scan: crate::handlers::scan::ScanTracker::default(),

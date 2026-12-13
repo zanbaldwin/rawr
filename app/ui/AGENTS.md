@@ -78,8 +78,9 @@ A layer can import only from the layers below it.
 ### 4.2 Data flow
 
 1. **Sync** (`lib/sync/`): `createSync` loads the cached `Library` from IndexedDB, then revalidates the index with
-   its ETag. The server rebuilds the index only for "Refresh now", which sends `?refresh=1`. Do not use
-   `Cache-Control: no-cache` for that: browsers add that header to every `no-store` fetch. The revalidation timeout
+   its ETag. When the library changes, the server keeps sending the last index and rebuilds it in the background,
+   at most once every 5 minutes. "Refresh now" sends `?refresh=1`, and the server then builds the index before it
+   answers. Do not use `Cache-Control: no-cache` for that: browsers add that header to every `no-store` fetch. The revalidation timeout
    stops when the response headers arrive, because a phone can need longer to read the body while it prepares the
    cached library. `createReads` does the same for the read log. Both are stores (section 4.3).
 2. **Summaries** (`lib/sync/summaries.ts`): the index holds one hash for each of 256 summary buckets. The summary of

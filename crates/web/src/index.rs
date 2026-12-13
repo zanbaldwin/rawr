@@ -8,6 +8,11 @@
 //! be stale relative to the body, and a tier-1 false positive costs one
 //! rebuild that keeps the previous snapshot, bodies and all, and still 304s.
 //!
+//! A request never waits for a rebuild while a snapshot exists: it gets the
+//! last snapshot, and a rebuild starts in the background, at most once per
+//! [`REBUILD_INTERVAL`]. Only the first build after start-up and a manual
+//! refresh are waited for.
+//!
 //! The payload is pre-compressed once per snapshot (gzip -6, brotli q5 —
 //! moderate levels on purpose; q11 over ~6 MB is seconds of latency), and
 //! the strong ETag carries an encoding suffix because validators are
@@ -24,9 +29,11 @@ use rawr_config::models::FandomConfig;
 use std::collections::HashMap;
 use std::io::Write;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::Duration;
 use time::UtcDateTime;
 use tokio::sync::{Mutex, RwLock};
+use tokio::time::Instant;
 
 /// The `Cache-Control` value for the index and other revalidate-always
 /// API responses.
@@ -161,11 +168,20 @@ impl CachedIndex {
     }
 }
 
+/// The shortest time from the end of one background rebuild to the start of the next. Changes that arrive sooner wait
+/// for it, so that a library that changes every minute does not keep the server rebuilding.
+pub const REBUILD_INTERVAL: Duration = Duration::from_secs(5 * 60);
+
 /// Shared, single-flight cache of the current index snapshot.
 pub struct IndexCache {
     current: RwLock<Option<Arc<CachedIndex>>>,
-    rebuild: Mutex<()>,
+    building: Mutex<()>,
     generation: AtomicU64,
+    /// A background rebuild is waiting for its time or running.
+    scheduled: AtomicBool,
+    /// When the last build ended.
+    built_at: std::sync::Mutex<Option<Instant>>,
+    interval: Duration,
 }
 
 impl Default for IndexCache {
@@ -176,10 +192,18 @@ impl Default for IndexCache {
 
 impl IndexCache {
     pub fn new() -> Self {
+        Self::with_interval(REBUILD_INTERVAL)
+    }
+
+    /// A cache whose background rebuilds are at least `interval` apart.
+    pub fn with_interval(interval: Duration) -> Self {
         Self {
             current: RwLock::new(None),
-            rebuild: Mutex::new(()),
+            building: Mutex::new(()),
             generation: AtomicU64::new(0),
+            scheduled: AtomicBool::new(false),
+            built_at: std::sync::Mutex::new(None),
+            interval,
         }
     }
 
@@ -196,30 +220,68 @@ impl IndexCache {
         self.current.read().await.clone()
     }
 
-    /// Return the current snapshot, rebuilding when the change token (or
-    /// generation) moved. `force` skips tier 1 entirely — the manual
-    /// refresh path (`?refresh=1`).
+    /// Return the current snapshot. When the change token (or generation) moved, return the last snapshot and
+    /// rebuild in the background; with no snapshot yet, build and wait. `force` builds and waits whatever the token
+    /// says: the manual refresh path (`?refresh=1`).
     pub async fn current(
+        self: &Arc<Self>,
+        cache: &Repository,
+        target: &str,
+        fandoms: &FandomConfig,
+        force: bool,
+    ) -> Result<Arc<CachedIndex>> {
+        if !force {
+            let token = cache.snapshot_token(target).await.or_raise(|| ErrorKind::Cache)?;
+            let generation = self.generation.load(Ordering::Relaxed);
+            if let Some(cached) = self.fresh(token, generation).await {
+                return Ok(cached);
+            }
+            if let Some(stale) = self.peek().await {
+                self.schedule(cache.clone(), target.to_string(), fandoms.clone());
+                return Ok(stale);
+            }
+        }
+        self.rebuild(cache, target, fandoms, force).await
+    }
+
+    /// One background rebuild, when the interval since the last build has passed. Further calls before it starts
+    /// change nothing: it reads the library as it is when it starts.
+    fn schedule(self: &Arc<Self>, cache: Repository, target: String, fandoms: FandomConfig) {
+        if self.scheduled.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let due = self.built_at.lock().expect("index build time").map(|at| at + self.interval);
+        let this = Arc::clone(self);
+        tokio::spawn(async move {
+            if let Some(due) = due {
+                tokio::time::sleep_until(due).await;
+            }
+            if let Err(error) = this.rebuild(&cache, &target, &fandoms, false).await {
+                tracing::warn!(error = ?error, "background index rebuild failed");
+            }
+            this.scheduled.store(false, Ordering::Release);
+        });
+    }
+
+    /// Build unless the snapshot is fresh by now (or `force`), and wait for it. Single-flight: concurrent callers
+    /// queue here; whoever wins rebuilds, the rest re-check and reuse.
+    async fn rebuild(
         &self,
         cache: &Repository,
         target: &str,
         fandoms: &FandomConfig,
         force: bool,
     ) -> Result<Arc<CachedIndex>> {
+        let _guard = self.building.lock().await;
         let token = cache.snapshot_token(target).await.or_raise(|| ErrorKind::Cache)?;
         let generation = self.generation.load(Ordering::Relaxed);
         if !force && let Some(cached) = self.fresh(token, generation).await {
             return Ok(cached);
         }
-        // Single-flight: concurrent requests queue here; whoever wins
-        // rebuilds, the rest re-check and reuse.
-        let _guard = self.rebuild.lock().await;
-        let generation = self.generation.load(Ordering::Relaxed);
-        if !force && let Some(cached) = self.fresh(token, generation).await {
-            return Ok(cached);
-        }
         let previous = self.current.read().await.clone();
-        let built = Arc::new(build(cache, target, fandoms, token, generation, previous).await?);
+        let built = build(cache, target, fandoms, token, generation, previous).await;
+        *self.built_at.lock().expect("index build time") = Some(Instant::now());
+        let built = Arc::new(built?);
         *self.current.write().await = Some(Arc::clone(&built));
         Ok(built)
     }
@@ -238,17 +300,21 @@ async fn build(
     generation: u64,
     previous: Option<Arc<CachedIndex>>,
 ) -> Result<CachedIndex> {
+    let started = std::time::Instant::now();
     let works = cache.list_works_for_target(target).await.or_raise(|| ErrorKind::Cache)?;
     let (content_size, file_size) = cache.storage_sizes(target).await.or_raise(|| ErrorKind::Cache)?;
     let storage = StorageStatsDto { content_size, file_size };
+    let read = started.elapsed();
     let target = target.to_string();
     let fandoms = fandoms.clone();
     let generated_at = UtcDateTime::now();
     // Transform + serialise + hash + compress are all CPU-bound over
     // megabytes; keep them off the async threads.
     tokio::task::spawn_blocking(move || -> Result<CachedIndex> {
+        let started = std::time::Instant::now();
         let buckets = summary_buckets(&works)?;
         let mut index = LibraryIndex::build(&target, generated_at, &works, &fandoms, &buckets, storage)?;
+        let built = started.elapsed();
         // The snapshot hash covers the body serialised with an empty
         // `snapshot` field and no build time; serialising twice (~ms) buys a
         // validator that can never diverge from the content.
@@ -256,12 +322,18 @@ async fn build(
         let unsalted = serde_json::to_vec(&index).or_raise(|| ErrorKind::Index)?;
         let snapshot = blake3::hash(&unsalted).to_hex()[..16].to_string();
         if let Some(previous) = previous.filter(|previous| previous.snapshot == snapshot) {
-            tracing::info!(works = index.count, "index unchanged");
+            tracing::info!(
+                works = index.count,
+                read_ms = read.as_millis(),
+                build_ms = built.as_millis(),
+                "index unchanged"
+            );
             return Ok(CachedIndex { token, generation, ..(*previous).clone() });
         }
         index.generated_at = built_at;
         index.snapshot = snapshot.clone();
         let identity = serde_json::to_vec(&index).or_raise(|| ErrorKind::Index)?;
+        let serialised = started.elapsed() - built;
 
         let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::new(6));
         gzip.write_all(&identity).or_raise(|| ErrorKind::Index)?;
@@ -272,12 +344,17 @@ async fn build(
             let mut writer = brotli::CompressorWriter::new(&mut brotli_out, 4096, 5, 22);
             writer.write_all(&identity).or_raise(|| ErrorKind::Index)?;
         }
+        let compressed = started.elapsed() - built - serialised;
 
         tracing::info!(
             works = index.count,
             raw = identity.len(),
             gzip = gzip.len(),
             brotli = brotli_out.len(),
+            read_ms = read.as_millis(),
+            build_ms = built.as_millis(),
+            serialise_ms = serialised.as_millis(),
+            compress_ms = compressed.as_millis(),
             "index rebuilt"
         );
         let summaries = CachedSummaries {
@@ -316,7 +393,7 @@ mod tests {
     async fn a_rebuild_without_changes_keeps_the_snapshot() {
         let db = rawr_cache::Database::connect_in_memory().await.unwrap();
         let repo = Repository::from(&db);
-        let cache = IndexCache::new();
+        let cache = Arc::new(IndexCache::new());
         let fandoms = FandomConfig::default();
         let first = cache.current(&repo, "local", &fandoms, true).await.unwrap();
         // The build time is in whole seconds: wait for the next one.
@@ -329,16 +406,50 @@ mod tests {
     #[tokio::test]
     async fn the_index_carries_the_storage_sizes() {
         let db = rawr_cache::Database::connect_in_memory().await.unwrap();
-        let cache = IndexCache::new();
+        let cache = Arc::new(IndexCache::new());
         let cached = cache.current(&Repository::from(&db), "local", &FandomConfig::default(), false).await.unwrap();
         let index: serde_json::Value = serde_json::from_slice(&cached.identity).unwrap();
         assert_eq!(index["storage"], serde_json::json!({ "content_size": 0, "file_size": 0 }));
     }
 
     #[tokio::test]
+    async fn a_change_is_served_from_the_last_snapshot_until_the_background_rebuild() {
+        let db = rawr_cache::Database::connect_in_memory().await.unwrap();
+        let repo = Repository::from(&db);
+        let cache = Arc::new(IndexCache::with_interval(Duration::ZERO));
+        let fandoms = FandomConfig::default();
+        let first = cache.current(&repo, "local", &fandoms, false).await.unwrap();
+        cache.bump_generation();
+        let served = cache.current(&repo, "local", &fandoms, false).await.unwrap();
+        assert!(Arc::ptr_eq(&first, &served), "the request does not wait for the rebuild");
+        for _ in 0..200 {
+            if cache.peek().await.unwrap().generation == 1 {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the background rebuild did not finish");
+    }
+
+    #[tokio::test]
+    async fn background_rebuilds_wait_for_the_interval() {
+        let db = rawr_cache::Database::connect_in_memory().await.unwrap();
+        let repo = Repository::from(&db);
+        let cache = Arc::new(IndexCache::with_interval(Duration::from_secs(3_600)));
+        let fandoms = FandomConfig::default();
+        cache.current(&repo, "local", &fandoms, false).await.unwrap();
+        cache.bump_generation();
+        cache.current(&repo, "local", &fandoms, false).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(cache.peek().await.unwrap().generation, 0);
+        // A manual refresh does not wait for it.
+        assert_eq!(cache.current(&repo, "local", &fandoms, true).await.unwrap().generation, 1);
+    }
+
+    #[tokio::test]
     async fn serves_every_summary_bucket_or_the_ones_asked_for() {
         let db = rawr_cache::Database::connect_in_memory().await.unwrap();
-        let cache = IndexCache::new();
+        let cache = Arc::new(IndexCache::new());
         let cached = cache.current(&Repository::from(&db), "local", &FandomConfig::default(), false).await.unwrap();
         let parse = |body: Bytes| serde_json::from_slice::<serde_json::Value>(&body).unwrap();
         let all = parse(cached.summaries.body(None, Encoding::Identity).unwrap());

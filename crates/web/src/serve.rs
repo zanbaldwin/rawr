@@ -11,6 +11,13 @@ pub async fn serve(bind: SocketAddr, state: AppState) -> std::io::Result<()> {
     if state.dry_run {
         tracing::info!("dry-run: uploads are simulated, nothing will be written");
     }
+    // The first index build starts now, so that the first visit does not wait for all of it.
+    let warm = state.clone();
+    tokio::spawn(async move {
+        if let Err(error) = warm.index.current(&warm.cache, &warm.target, &warm.fandoms, false).await {
+            tracing::warn!(error = ?error, "first index build failed");
+        }
+    });
     let stats_db = state.stats_db.clone();
     axum::serve(listener, routes::build(state)).with_graceful_shutdown(shutdown_signal()).await?;
     stats_db.close().await;

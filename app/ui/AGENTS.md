@@ -89,12 +89,16 @@ A layer can import only from the layers below it.
    does not see it. `summaryText` (`lib/catalogue/summary-text.ts`) gets the text without a DOM, because the
    server's sanitiser escapes each `<` and `>`.
 3. **Decode** (`lib/library/decode.ts`): the wire payload becomes a `Library`, a struct of typed arrays over all
-   works. Multi-value columns are compressed sparse rows (`Csr`). The decoder checks the payload's shape once.
+   works. Multi-value columns are compressed sparse rows (`Csr`). The decoder checks the payload's shape once. It
+   also builds the search fields of the titles, authors and tags, which go into IndexedDB with the library, so
+   that a reload does not build them again. A worker (`lib/platform/decoder.ts`) parses and decodes the index and
+   the summary buckets off the main thread. If the worker cannot start, the same work runs on the main thread.
 4. **Catalogue** (`lib/catalogue/`): the build has two steps. `prepareLibrary` derives what depends on the library
-   alone: the search fields and most facets. It is the slow step, about half a second for 6,000 works in the
-   browser. `buildCatalogue` adds what the read log and today's date give: each work's status, read state and
-   cadence estimate, and four facets. The catalogue store (`catalogue-store.ts`) runs the build after the page
-   paints, and again when an input changes. A new read or a new day keeps the prepared library.
+   alone: most facets. `buildCatalogue` adds what the read log, today's date and the summary buckets give: each
+   work's status, read state and cadence estimate, four facets, and the summaries by row. The catalogue store
+   (`catalogue-store.ts`) runs the build after the page paints, and again when an input changes. A new read or a
+   new day keeps the prepared library and the summary fields. For 30,000 works, a reload is ready in about 0.7 s on
+   a desktop and 2.5 s with the CPU slowed four times.
 5. **Query** (`lib/catalogue/query.ts`): the catalogue state (search words, facet choices, ranges, sort) gives the
    matching works in order, the count of each facet value, and how many hidden works matched.
 6. **UI** (`ui/`): the results show one page of cards. The entry drawer, the queue and the Stats page read the same
@@ -158,6 +162,7 @@ A layer can import only from the layers below it.
 | `lib/scan.ts`                      | The library scan: starts one, follows it while it runs, asks for a sync.                |
 | `lib/upload.ts`                    | Uploads, two at a time, and a sync when one changed the library.                        |
 | `lib/platform/upload.ts`           | The upload adapter: one XHR per file, for its progress events.                          |
+| `lib/platform/decoder.ts`          | Parses and decodes the index and the summary buckets in a worker (`decode-job.ts`).     |
 | `lib/platform/device-storage.ts`   | The browser storage used on this device, and Clear cache and refetch.                   |
 | `ui/stats/`                        | The Stats view: totals, library charts, Health, the scan, this device, uploads.         |
 | `ui/status-line.tsx`               | A view's one live region, for what its last command came to.                            |

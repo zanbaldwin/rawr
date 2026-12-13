@@ -187,6 +187,11 @@ export function decode(index: LibraryIndex): Library {
     return { ...library, searchFields: buildSearchFields(library) };
 }
 
+/** The index as it arrives: UTF-8 JSON. Throws `SyntaxError` or `DecodeError` on a bad payload. */
+export function decodeBytes(bytes: Uint8Array): Library {
+    return decode(JSON.parse(new TextDecoder().decode(bytes)) as LibraryIndex);
+}
+
 /** Built lazily on first title sort (the collator pass over 10k strings
  * costs tens of milliseconds) and then kept on the object — which also
  * persists it through the IndexedDB structured clone. */

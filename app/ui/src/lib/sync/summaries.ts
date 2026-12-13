@@ -43,6 +43,17 @@ export function storedBucket({ bucket, hash, ids, summaries }: SummaryBucket): S
     };
 }
 
+/** A `/summaries` response's bytes as buckets to keep, or `null` for a payload of another shape. */
+export function bucketsFromBytes(bytes: Uint8Array): StoredBucket[] | null {
+    let payload: unknown;
+    try {
+        payload = JSON.parse(new TextDecoder().decode(bytes));
+    } catch {
+        return null;
+    }
+    return isPayload(payload) ? payload.buckets.map(storedBucket) : null;
+}
+
 function isPayload(value: unknown): value is SummariesPayload {
     if (typeof value !== "object" || value === null) return false;
     const { format, buckets } = value as Partial<SummariesPayload>;
@@ -68,6 +79,8 @@ export interface SummariesDeps {
     libraryStore: Readable<Library | null>;
     /** A check of the index that reached the server is the moment to ask again for buckets that failed. */
     syncStore: Readable<SyncState>;
+    /** `bucketsFromBytes`, here or in a worker. */
+    readBuckets: (bytes: Uint8Array) => Promise<StoredBucket[] | null>;
 }
 
 export interface Summaries {
@@ -107,17 +120,17 @@ export function createSummaries(deps: SummariesDeps): Summaries {
         const wanted = missing();
         if (wanted.length === 0) return;
         const query = wanted.length === SUMMARY_BUCKETS ? "" : `?b=${wanted.join(",")}`;
-        let payload: unknown;
+        let bytes: Uint8Array;
         try {
             const response = await deps.fetchImpl(`/api/v1/summaries${query}`, { cache: "no-store" });
             if (!response.ok) return;
-            payload = await response.json();
+            bytes = new Uint8Array(await response.arrayBuffer());
         } catch {
             // Offline or cut off: the next check of the index that reaches the server asks again.
             return;
         }
-        if (!isPayload(payload)) return;
-        const arrived = payload.buckets.map(storedBucket);
+        const arrived = await deps.readBuckets(bytes);
+        if (!arrived) return;
         const next = [...bucketsStore.get()];
         for (const bucket of arrived) next[bucket.bucket] = bucket;
         bucketsStore.set(next);

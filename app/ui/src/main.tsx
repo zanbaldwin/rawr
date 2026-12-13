@@ -8,6 +8,7 @@ import { createApi } from "./lib/api/client";
 import type { AppContext } from "./lib/app";
 import { createCatalogueStore } from "./lib/catalogue/catalogue-store";
 import type { Fetch } from "./lib/fetch";
+import { createDecoder } from "./lib/platform/decoder";
 import { clearCache, estimateStorage } from "./lib/platform/device-storage";
 import { createCache } from "./lib/platform/indexeddb";
 import { createPwa } from "./lib/platform/pwa";
@@ -37,9 +38,22 @@ applyTheme(theme.themeStore);
 const fetchImpl: Fetch = (url, init) => fetch(url, init);
 const now = () => Date.now();
 const cache = createCache();
-const sync = createSync({ fetchImpl, cache, now, timeout: (ms) => AbortSignal.timeout(ms) });
+const decoder = createDecoder();
+const sync = createSync({
+    fetchImpl,
+    cache,
+    now,
+    timeout: (ms) => AbortSignal.timeout(ms),
+    decodeIndex: decoder.decodeIndex,
+});
 const reads = createReads({ fetchImpl, cache });
-const summaries = createSummaries({ fetchImpl, cache, libraryStore: sync.libraryStore, syncStore: sync.syncStore });
+const summaries = createSummaries({
+    fetchImpl,
+    cache,
+    libraryStore: sync.libraryStore,
+    syncStore: sync.syncStore,
+    readBuckets: decoder.readBuckets,
+});
 const todayStore = createTodayStore();
 const session = createSession(createWebValueStore(() => sessionStorage));
 const catalogueStore = createCatalogueStore({

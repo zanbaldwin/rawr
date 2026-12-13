@@ -6,7 +6,7 @@ import type { Library } from "../library/library";
 import { createStore } from "../store";
 import { createMemoryCache } from "./cache";
 import type { StoredBucket } from "./summaries";
-import { createSummaries, storedBucket } from "./summaries";
+import { bucketsFromBytes, createSummaries, storedBucket } from "./summaries";
 import type { SyncState } from "./sync";
 
 // Work 900,000,000 is in bucket 0, 900,000,001 in bucket 1, and so on.
@@ -26,6 +26,7 @@ function setUp(responses: (() => Promise<Response>)[]) {
         cache,
         libraryStore,
         syncStore,
+        readBuckets: (bytes) => Promise.resolve(bucketsFromBytes(bytes)),
     });
     return { urls, cache, libraryStore, syncStore, summaries };
 }

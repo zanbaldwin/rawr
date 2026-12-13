@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decode, SCHEMA } from "../library/decode";
+import { decode, decodeBytes, SCHEMA } from "../library/decode";
 import { syntheticIndex } from "../library/fixture";
 import { createMemoryCache } from "./cache";
 import type { SyncDeps } from "./sync";
@@ -20,9 +20,12 @@ function fakeResponse({ status, etag, body }: FakeResponseInit): Response {
         ok: status >= 200 && status < 300,
         headers,
         body: null,
-        text: () => Promise.resolve(body ?? ""),
+        arrayBuffer: () => Promise.resolve(new TextEncoder().encode(body ?? "").buffer),
     } as unknown as Response;
 }
+
+/** Decodes on the test's own thread, as the app does when its worker cannot start. */
+const decodeIndex = (bytes: Uint8Array) => Promise.resolve(decodeBytes(bytes));
 
 function indexBody(): string {
     return JSON.stringify(syntheticIndex());
@@ -54,6 +57,7 @@ function harness(queue: (FakeResponseInit | Error)[] = []): Harness {
         cache: createMemoryCache(),
         now: () => clock.now,
         timeout: () => new AbortController().signal,
+        decodeIndex,
     };
     return { deps, calls, respond: (r) => pending.push(r), clock };
 }
@@ -178,15 +182,15 @@ describe("the revalidation timeout", () => {
             const aborted = new Promise<never>((_, reject) =>
                 signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))),
             );
-            const body = new Promise<string>((resolve) => {
-                gates.body = () => resolve(indexBody());
+            const body = new Promise<ArrayBuffer>((resolve) => {
+                gates.body = () => resolve(new TextEncoder().encode(indexBody()).buffer);
             });
             const response = {
                 status: 200,
                 ok: true,
                 headers: new Headers({ etag: '"new-br"' }),
                 body: null,
-                text: () => Promise.race([body, aborted]),
+                arrayBuffer: () => Promise.race([body, aborted]),
             } as unknown as Response;
             return Promise.race([
                 new Promise<Response>((resolve) => {
@@ -201,7 +205,13 @@ describe("the revalidation timeout", () => {
     async function withCachedLibrary(fetchImpl: SyncDeps["fetchImpl"], timer: AbortController) {
         const cache = createMemoryCache();
         await cache.write(decode(syntheticIndex()), { schema: SCHEMA, etag: '"old-br"', fetchedAt: 1, checkedAt: 1 });
-        const sync = createSync({ fetchImpl, cache, now: () => 1_800_000_000_000, timeout: () => timer.signal });
+        const sync = createSync({
+            fetchImpl,
+            cache,
+            now: () => 1_800_000_000_000,
+            timeout: () => timer.signal,
+            decodeIndex,
+        });
         await sync.boot();
         return sync;
     }

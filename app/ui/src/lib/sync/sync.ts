@@ -6,10 +6,9 @@
 // with data, and **the index is never discarded on a failed refresh** —
 // `online`, `error` and age are attributes of ready, not separate states.
 
-import type { LibraryIndex } from "@rawr/types/LibraryIndex";
 import type { ApiFailure } from "../api/client";
 import type { Fetch } from "../fetch";
-import { DecodeError, decode, SCHEMA } from "../library/decode";
+import { DecodeError, SCHEMA } from "../library/decode";
 import type { Library } from "../library/library";
 import type { Store } from "../store";
 import { createStore } from "../store";
@@ -56,6 +55,9 @@ export interface SyncDeps {
     now: () => number;
     /** A signal that aborts after `ms` milliseconds. */
     timeout: (ms: number) => AbortSignal;
+    /** The index's bytes as a library: `decodeBytes`, here or in a worker. Rejects with `SyntaxError` or
+     * `DecodeError` on a bad payload. */
+    decodeIndex: (bytes: Uint8Array) => Promise<Library>;
 }
 
 interface RevalidateOptions {
@@ -157,11 +159,10 @@ export function createSync(deps: SyncDeps): Sync {
                 fail({ kind: "error", message: `server answered ${response.status}` });
                 return;
             }
-            const text = await readBody(response, (received, total) => {
+            const bytes = await readBody(response, (received, total) => {
                 syncStore.patch({ received, total });
             });
-            const payload = JSON.parse(text) as LibraryIndex;
-            const library = decode(payload);
+            const library = await deps.decodeIndex(bytes);
             const newEtag = response.headers.get("etag") ?? "";
             libraryStore.set(library);
             syncStore.patch({
@@ -214,15 +215,15 @@ export function createSync(deps: SyncDeps): Sync {
     };
 }
 
-/** Stream the body for progress when possible; fall back to text(). */
+/** Stream the body for progress when possible; fall back to arrayBuffer(). */
 async function readBody(
     response: Response,
     onProgress: (received: number, total: number | null) => void,
-): Promise<string> {
+): Promise<Uint8Array> {
     const total = Number(response.headers.get("x-index-length")) || null;
     const body = response.body;
     if (!body || typeof body.getReader !== "function") {
-        return response.text();
+        return new Uint8Array(await response.arrayBuffer());
     }
     const reader = body.getReader();
     const chunks: Uint8Array[] = [];
@@ -240,5 +241,5 @@ async function readBody(
         merged.set(chunk, cursor);
         cursor += chunk.byteLength;
     }
-    return new TextDecoder().decode(merged);
+    return merged;
 }

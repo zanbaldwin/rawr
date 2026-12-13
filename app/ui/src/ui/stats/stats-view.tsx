@@ -63,7 +63,7 @@ export function StatsView({ catalogue }: { catalogue: Catalogue }) {
             </header>
             <TotalsRow totals={health.totals} storage={storage} />
             <LibrarySection catalogue={catalogue} report={report} />
-            <HealthSection catalogue={catalogue} health={health} />
+            <HealthSection health={health} />
             <Device report={report} />
             <Tooltip root={sheet} />
             <UploadDialog open={uploadOpen(address)} onClose={closeUpload} />

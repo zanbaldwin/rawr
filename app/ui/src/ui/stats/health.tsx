@@ -1,5 +1,4 @@
 import { useState } from "react";
-import type { Catalogue } from "../../lib/catalogue/catalogue";
 import { catalogueHash } from "../../lib/catalogue/catalogue-url";
 import type { CatalogueState } from "../../lib/catalogue/query";
 import type { FandomMeasure, Health, WatchKey } from "../../lib/health/health";
@@ -8,7 +7,6 @@ import { formatBytes, formatCompact, formatNumber, plural, shortFandom } from ".
 import { useApp } from "../app-context";
 import { Icon } from "../icon";
 import { shareStyle } from "../share";
-import { Time } from "../time";
 import { StaleYears } from "./bar-charts";
 import { ScanCard } from "./scan-card";
 
@@ -16,7 +14,7 @@ import { ScanCard } from "./scan-card";
 export type Jump = (state: CatalogueState, work?: number) => void;
 
 /** Index cards in the well under the sheet. Every bar and row opens its works in the catalogue. */
-export function HealthSection({ catalogue, health }: { catalogue: Catalogue; health: Health }) {
+export function HealthSection({ health }: { health: Health }) {
     const { router } = useApp();
     const jump: Jump = (state, work) => router.navigate(catalogueHash(state, work ?? null));
     return (
@@ -29,7 +27,6 @@ export function HealthSection({ catalogue, health }: { catalogue: Catalogue; hea
                 </p>
             </header>
             <ScanCard />
-            <Notices catalogue={catalogue} notices={health.notices} onJump={jump} />
             <Watch watch={health.watch} onJump={jump} />
             <section id="backend" aria-labelledby="backend-title">
                 <h4 id="backend-title">Checks that need backend work</h4>
@@ -44,58 +41,6 @@ export function HealthSection({ catalogue, health }: { catalogue: Catalogue; hea
             <Churn churn={health.churn} onJump={jump} />
             <StaleYears stale={health.stale} onJump={jump} />
             <ByFandom byFandom={health.byFandom} onJump={jump} />
-        </section>
-    );
-}
-
-function Notices({ catalogue, notices, onJump }: { catalogue: Catalogue; notices: Health["notices"]; onJump: Jump }) {
-    const { library, addedDays } = catalogue;
-    const { all, newest } = notices;
-    return (
-        <section id="notices" aria-labelledby="notices-title">
-            <h4 id="notices-title">
-                Possible deletion notices{" "}
-                <output aria-live="off">
-                    <data value={all.count}>{formatNumber(all.count)}</data>
-                </output>
-            </h4>
-            <p>
-                A newer version with under half the chapters and under a fifth of the size of another version. The
-                author may have replaced the work with a notice. rawr keeps every version.
-            </p>
-            {newest.length === 0 ? (
-                <p>No version looks like a deletion notice.</p>
-            ) : (
-                <>
-                    <ol aria-label="The newest possible deletion notices">
-                        {newest.map((row) => (
-                            <li key={row}>
-                                <button
-                                    type="button"
-                                    title="Open the entry"
-                                    onClick={() => onJump(all.state, library.id[row])}
-                                >
-                                    <cite>{library.title[row]}</cite>
-                                    <Time day={addedDays[row]!} />
-                                    <small>
-                                        {plural(library.versions[row]!, "version")} · best{" "}
-                                        {plural(library.chapters[row]!, "chapter")} · {formatBytes(library.bytes[row]!)}
-                                    </small>
-                                    <mark data-status="notice">Notice?</mark>
-                                </button>
-                            </li>
-                        ))}
-                    </ol>
-                    <menu>
-                        <li>
-                            <button type="button" onClick={() => onJump(all.state)}>
-                                <Icon name="search" />
-                                <span>Open the quick view: all {formatNumber(all.count)}</span>
-                            </button>
-                        </li>
-                    </menu>
-                </>
-            )}
         </section>
     );
 }

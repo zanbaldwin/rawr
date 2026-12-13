@@ -56,12 +56,6 @@ interface FandomRow {
 
 export interface Health {
     totals: Totals;
-    notices: {
-        /** The quick view of every possible notice. */
-        all: Tally;
-        /** The rows of the newest. */
-        newest: readonly number[];
-    };
     watch: Readonly<Record<WatchKey, Tally>>;
     churn: {
         bars: readonly VersionsBar[];
@@ -80,7 +74,6 @@ export interface Health {
     byFandom: Readonly<Record<FandomMeasure, readonly FandomRow[]>>;
 }
 
-const NEWEST_NOTICES = 6;
 const FANDOM_ROWS = 9;
 
 /** The whole archive: every state that Health gives shows hidden works too, as Health counts them. */
@@ -113,12 +106,6 @@ export function buildHealth(catalogue: Catalogue): Health {
         if (library.versions[row]! > 1) several++;
     }
 
-    const newest: number[] = [];
-    for (const row of library.perm.recent) {
-        if (newest.length === NEWEST_NOTICES) break;
-        if (library.notice[row] === 1) newest.push(row);
-    }
-
     const versionsFacet = facets.versions;
     const perVersions = new Uint32Array(versionsFacet.values.length);
     for (const value of versionsFacet.rows.values) perVersions[value] = perVersions[value]! + 1;
@@ -132,7 +119,6 @@ export function buildHealth(catalogue: Catalogue): Health {
             fandoms: library.dict.fandoms.length,
             authors: library.dict.authors.length,
         },
-        notices: { all: tally(presetState("notice")), newest },
         watch: {
             likely: tally(presetState("likely")),
             recent: tally(presetState("recent")),

@@ -35,7 +35,6 @@ describe("health", () => {
 
     it("gives each bar and row the catalogue state that shows the works it counts, hidden works included", () => {
         const tallies: Tally[] = [
-            health.notices.all,
             health.stale.all,
             ...Object.values(health.watch),
             ...health.churn.bars,
@@ -126,10 +125,5 @@ describe("health", () => {
         expect(many.byFandom.works).toHaveLength(10);
         expect(last("works")).toMatchObject({ fandoms: ["Fandom 9", "Fandom 10", "Fandom 11"], amount: 3 });
         expect(last("tags")).toMatchObject({ fandoms: ["Fandom 9", "Fandom 10", "Fandom 11"], amount: 2 });
-    });
-
-    it("lists the newest possible deletion notices first", () => {
-        expect(health.notices.newest.map((row) => catalogue.library.id[row])).toEqual([900_000_002, 900_000_004]);
-        expect(health.notices.all.count).toBe(2);
     });
 });

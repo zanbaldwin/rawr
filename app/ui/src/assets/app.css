@@ -3878,13 +3878,13 @@ main {
         padding-top: 0.3rem;
     }
 
-    /* The cards pack without holes: the notices (below) stand beside two short cards, the fandom totals beside the
-       two wide charts */
+    /* The cards pack without holes: version churn stands beside the stale years, and the fandom totals take the last
+       row */
     #stale-years {
         grid-column: span 2;
     }
     #per-fandom {
-        grid-row: span 2;
+        grid-column: 1 / -1;
     }
 
     /* Bars that jump to the catalogue: years */
@@ -4060,68 +4060,6 @@ main {
         }
     }
 
-    /* The newest possible deletion notices */
-    #notices {
-        grid-row: span 2;
-        & ol {
-            display: grid;
-        }
-        & ol li {
-            border-bottom: 1px solid var(--rule);
-        }
-        & ol button {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) auto;
-            align-items: baseline;
-            justify-content: stretch;
-            gap: 0.1rem 0.6rem;
-            width: 100%;
-            min-height: 2rem;
-            padding: 0.3rem 0.2rem;
-            border: 0;
-            border-radius: 0;
-            white-space: normal;
-            text-align: left;
-            font: inherit;
-            &:hover {
-                background: color-mix(in srgb, var(--ink) 5%, transparent);
-            }
-            &:hover cite {
-                text-decoration: underline;
-                text-decoration-color: var(--rust);
-                text-underline-offset: 2px;
-            }
-        }
-        & cite {
-            font-weight: 600;
-            font-size: 0.86rem;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-        & small {
-            grid-column: 1;
-            font: 0.7rem var(--mono);
-            color: var(--muted);
-        }
-        & time {
-            grid-row: 1;
-            grid-column: 2;
-            font-size: 0.72rem;
-            color: var(--muted);
-        }
-        & mark {
-            grid-row: 2;
-            grid-column: 2;
-            justify-self: end;
-            font-size: 0.52rem;
-            padding: 0.2em 0.35em 0.15em 0.45em;
-        }
-        & > menu {
-            justify-content: flex-start;
-        }
-    }
-
     /* Changes and estimates: each row opens its quick view or filter */
     #watch {
         & menu {
@@ -4263,7 +4201,7 @@ main {
             grid-column: auto;
         }
         #per-fandom {
-            grid-row: auto;
+            grid-column: auto;
         }
     }
     @media (max-width: 760px) {
@@ -4324,9 +4262,6 @@ main {
         #totals dd small {
             display: inline;
             margin-left: 0.3rem;
-        }
-        #notices {
-            grid-row: auto;
         }
         :is(#churn, #per-fandom) > menu button {
             grid-template-columns: minmax(0, 6.5rem) minmax(0, 1fr) 4rem;

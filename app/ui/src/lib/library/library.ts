@@ -6,6 +6,7 @@ import type { AuthorEntry } from "@rawr/types/AuthorEntry";
 import type { EnumTables } from "@rawr/types/EnumTables";
 import type { LanguageEntry } from "@rawr/types/LanguageEntry";
 import type { SeriesEntry } from "@rawr/types/SeriesEntry";
+import type { LibraryFields } from "../catalogue/search";
 
 /** A work's summary is in bucket `id % SUMMARY_BUCKETS` (see `sync/summaries.ts`). */
 export const SUMMARY_BUCKETS = 256;
@@ -84,6 +85,9 @@ export interface Library {
     history: HistoryCsr;
     /** By summary bucket: the hash of its summaries. */
     summaryHashes: string[];
+    /** The search fields that the index alone gives, built once by `decode` and kept with the library in the cache,
+     * so that a reload does not build them again. */
+    searchFields: LibraryFields;
     /** Precomputed sort permutations; `title` is built lazily (collator
      * cost) and persisted once built. */
     perm: {

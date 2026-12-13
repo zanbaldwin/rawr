@@ -4,12 +4,13 @@
 // notice by eye — that's why this module is the most-tested in the app).
 
 import type { LibraryIndex } from "@rawr/types/LibraryIndex";
+import { buildSearchFields } from "../catalogue/search";
 import type { Csr, HistoryCsr, Library, SeriesCsr } from "./library";
 import { SUMMARY_BUCKETS } from "./library";
 
 /** Bump whenever this module's output shape changes; cached copies with
  * another value are discarded and refetched. */
-export const SCHEMA = 4;
+export const SCHEMA = 5;
 
 /** The wire `format` this decoder understands. */
 const WIRE_FORMAT = 4;
@@ -137,7 +138,7 @@ export function decode(index: LibraryIndex): Library {
     const words = Uint32Array.from(w.words);
     const updated = Int32Array.from(w.updated);
 
-    const library: Library = {
+    const library: Omit<Library, "searchFields"> = {
         schema: SCHEMA,
         snapshot: index.snapshot,
         generatedAt: index.generated_at,
@@ -183,7 +184,7 @@ export function decode(index: LibraryIndex): Library {
             updated: permutationDesc(count, (i) => updated[i]!),
         },
     };
-    return library;
+    return { ...library, searchFields: buildSearchFields(library) };
 }
 
 /** Built lazily on first title sort (the collator pass over 10k strings

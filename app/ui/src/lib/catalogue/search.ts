@@ -48,7 +48,7 @@ const WEIGHT = { title: 10, authors: 8, tags: 4, summary: 2 } as const;
 /** Extra for a query of several words that appears as a phrase in the title. */
 const PHRASE = 6;
 
-export function buildSearchFields(library: Library): LibraryFields {
+export function buildSearchFields(library: Omit<Library, "searchFields">): LibraryFields {
     const authors = library.dict.authorsSearch.map(normalise);
     const tags = library.dict.tags.map(normalise);
     const fandoms = library.dict.fandoms.map(normalise);

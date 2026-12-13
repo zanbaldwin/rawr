@@ -11,7 +11,6 @@ import type { SummaryBuckets } from "../sync/summaries";
 import type { Facet, FacetKey, LibraryFacets } from "./facets";
 import { buildLibraryFacets, buildStateFacets } from "./facets";
 import type { LibraryFields, SearchFields } from "./search";
-import { buildSearchFields } from "./search";
 import type { WorkStates } from "./work-states";
 import { buildWorkStates } from "./work-states";
 
@@ -29,7 +28,7 @@ export function prepareLibrary(library: Library): PreparedLibrary {
     const addedDays = Int32Array.from(library.added, dayOfSeconds);
     return {
         library,
-        search: buildSearchFields(library),
+        search: library.searchFields,
         addedDays,
         facets: buildLibraryFacets(library, addedDays),
         rows: new Map(Array.from(library.id, (id, row) => [id, row])),

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { prepareLibrary } from "../catalogue/catalogue";
 import { assertIndexPayload, DecodeError, decode, SCHEMA, titlePermutation } from "./decode";
 import { syntheticIndex } from "./fixture";
 
@@ -64,5 +65,13 @@ describe("decode", () => {
         expect(Array.from(lib.perm.recent)).toEqual([0, 1, 2, 3]);
         // Title: numeric-aware, case-insensitive → "10 Things", alpha, Beta, Charlie.
         expect(Array.from(titlePermutation(lib))).toEqual([3, 1, 0, 2]);
+    });
+});
+
+describe("the search fields", () => {
+    it("are built once by decode, kept with the library, and used as they are by the catalogue", () => {
+        const library = decode(syntheticIndex());
+        expect(library.searchFields.title[1]).toBe(" alpha work ");
+        expect(prepareLibrary(library).search).toBe(library.searchFields);
     });
 });

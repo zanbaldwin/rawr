@@ -4,8 +4,9 @@
 //! aggregates) plus a generation counter bumped by the upload handler —
 //! it only decides whether to *rebuild*. Tier 2 is the ETag,
 //! `blake3(identity_body)[..16]`, computed from the serialised payload
-//! itself — so the validator can never be stale relative to the body, and
-//! a tier-1 false positive costs one rebuild that still 304s.
+//! itself (less `snapshot` and `generated_at`) — so the validator can never
+//! be stale relative to the body, and a tier-1 false positive costs one
+//! rebuild that keeps the previous snapshot, bodies and all, and still 304s.
 //!
 //! The payload is pre-compressed once per snapshot (gzip -6, brotli q5 —
 //! moderate levels on purpose; q11 over ~6 MB is seconds of latency), and
@@ -96,6 +97,7 @@ impl Encoding {
 }
 
 /// One built snapshot of the index, in all three representations.
+#[derive(Clone)]
 pub struct CachedIndex {
     /// `blake3(identity_body)[..16]` hex; also the payload's `snapshot`.
     pub snapshot: String,
@@ -177,7 +179,8 @@ impl IndexCache {
         if !force && let Some(cached) = self.fresh(token, generation).await {
             return Ok(cached);
         }
-        let built = Arc::new(build(cache, target, fandoms, token, generation).await?);
+        let previous = self.current.read().await.clone();
+        let built = Arc::new(build(cache, target, fandoms, token, generation, previous).await?);
         *self.current.write().await = Some(Arc::clone(&built));
         Ok(built)
     }
@@ -194,6 +197,7 @@ async fn build(
     fandoms: &FandomConfig,
     token: SnapshotToken,
     generation: u64,
+    previous: Option<Arc<CachedIndex>>,
 ) -> Result<CachedIndex> {
     let works = cache.list_works_for_target(target).await.or_raise(|| ErrorKind::Cache)?;
     let target = target.to_string();
@@ -204,10 +208,16 @@ async fn build(
     tokio::task::spawn_blocking(move || -> Result<CachedIndex> {
         let mut index = LibraryIndex::build(&target, generated_at, &works, &fandoms)?;
         // The snapshot hash covers the body serialised with an empty
-        // `snapshot` field; serialising twice (~ms) buys a validator that
-        // can never diverge from the content.
+        // `snapshot` field and no build time; serialising twice (~ms) buys a
+        // validator that can never diverge from the content.
+        let built_at = std::mem::take(&mut index.generated_at);
         let unsalted = serde_json::to_vec(&index).or_raise(|| ErrorKind::Index)?;
         let snapshot = blake3::hash(&unsalted).to_hex()[..16].to_string();
+        if let Some(previous) = previous.filter(|previous| previous.snapshot == snapshot) {
+            tracing::info!(works = index.count, "index unchanged");
+            return Ok(CachedIndex { token, generation, ..(*previous).clone() });
+        }
+        index.generated_at = built_at;
         index.snapshot = snapshot.clone();
         let identity = serde_json::to_vec(&index).or_raise(|| ErrorKind::Index)?;
 
@@ -249,6 +259,20 @@ mod tests {
         let mut map = HeaderMap::new();
         map.insert(header::ACCEPT_ENCODING, accept.parse().unwrap());
         map
+    }
+
+    #[tokio::test]
+    async fn a_rebuild_without_changes_keeps_the_snapshot() {
+        let db = rawr_cache::Database::connect_in_memory().await.unwrap();
+        let repo = Repository::from(&db);
+        let cache = IndexCache::new();
+        let fandoms = FandomConfig::default();
+        let first = cache.current(&repo, "local", &fandoms, true).await.unwrap();
+        // The build time is in whole seconds: wait for the next one.
+        tokio::time::sleep(std::time::Duration::from_millis(1_100)).await;
+        let second = cache.current(&repo, "local", &fandoms, true).await.unwrap();
+        assert_eq!(first.snapshot, second.snapshot);
+        assert_eq!(first.identity, second.identity);
     }
 
     #[test]

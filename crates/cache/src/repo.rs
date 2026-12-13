@@ -122,6 +122,14 @@ fn group_by_version<F: Into<Option<File>>>(
     Ok(map.into_values().collect())
 }
 
+/// Sorts one work's versions best-first. `Version::partial_cmp` calls versions with the same dates, words and
+/// chapters equal, and it is not transitive across the deletion-notice check, so the input order would decide
+/// between them. The first pass fixes that order: the version extracted last first, then by hash.
+fn sort_best_first(versions: &mut [VersionResult]) {
+    versions.sort_by(|(a, _), (b, _)| b.extracted_at.cmp(&a.extracted_at).then_with(|| a.hash.cmp(&b.hash)));
+    versions.sort_by(|(a, _), (b, _)| b.partial_cmp(a).unwrap_or(Ordering::Less));
+}
+
 fn group_by_work(rows: impl IntoIterator<Item = Result<(File, Version)>>) -> Result<Vec<WorkResult>> {
     let mut works: HashMap<u64, Vec<VersionResult>> = HashMap::new();
     for vr in group_by_version(rows)? {
@@ -131,7 +139,7 @@ fn group_by_work(rows: impl IntoIterator<Item = Result<(File, Version)>>) -> Res
     let mut result: Vec<WorkResult> = works
         .into_iter()
         .map(|(work_id, mut versions)| {
-            versions.sort_by(|(a, _), (b, _)| b.partial_cmp(a).unwrap_or(Ordering::Less));
+            sort_best_first(&mut versions);
             (work_id, versions)
         })
         .collect();
@@ -349,8 +357,7 @@ impl Repository {
             .or_raise(|| ErrorKind::Database)?;
         let pairs = readable_left(rows).into_iter().map(|r| r.try_into());
         let mut map = group_by_version(pairs)?;
-        // TODO: If Ordering::Less the correct value? Or Greater? I should write some tests for that... eventually...
-        map.sort_by(|(a, _), (b, _)| b.partial_cmp(a).unwrap_or(Ordering::Less));
+        sort_best_first(&mut map);
         Ok(map)
     }
 
@@ -1107,6 +1114,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_tied_versions_keep_one_order() {
+        let repo = make_repository().await;
+        let extracted = |seconds| UtcDateTime::from_unix_timestamp(seconds).unwrap();
+        // Same metadata: `Version::partial_cmp` calls them equal.
+        for (hash, seconds) in [
+            ("content_a", 1_700_000_000),
+            ("content_b", 1_700_000_100),
+            ("content_c", 1_700_000_100),
+        ] {
+            let version = Version {
+                extracted_at: extracted(seconds),
+                ..make_test_version(12345, hash)
+            };
+            let file = make_test_file_with(DEFAULT_TARGET, &format!("{hash}.html.bz2"), hash, UtcDateTime::now());
+            repo.upsert(&file, &version).await.unwrap();
+        }
+        // Grouping goes through a HashMap with a random seed per map: ask often enough to see another order.
+        for _ in 0..24 {
+            let works = repo.list_works_for_target(DEFAULT_TARGET).await.unwrap();
+            let hashes: Vec<&str> = works[0].1.iter().map(|(version, _)| version.hash.as_str()).collect();
+            assert_eq!(hashes, ["content_b", "content_c", "content_a"]);
+            let by_id = repo.get_by_work_id(12345).await.unwrap();
+            let hashes: Vec<&str> = by_id.iter().map(|(version, _)| version.hash.as_str()).collect();
+            assert_eq!(hashes, ["content_b", "content_c", "content_a"]);
+        }
+    }
+
+    #[tokio::test]
     async fn test_insert_and_get() {
         let repo = make_repository().await;
         let version = make_test_version(12345, "content_abc");
@@ -1494,7 +1529,8 @@ mod tests {
     async fn insert_mixed_and_disabled_versions(repo: &Repository, disabled: &str) {
         let mixed = make_test_version(12345, "content_mixed");
         let readable = make_test_file_with(DEFAULT_TARGET, "mixed.html.bz2", "content_mixed", UtcDateTime::now());
-        let unreadable = make_test_file_with(DEFAULT_TARGET, "mixed-copy.html.bz2", "content_mixed", UtcDateTime::now());
+        let unreadable =
+            make_test_file_with(DEFAULT_TARGET, "mixed-copy.html.bz2", "content_mixed", UtcDateTime::now());
         repo.upsert(&readable, &mixed).await.unwrap();
         repo.upsert(&unreadable, &mixed).await.unwrap();
         set_compression(repo, "mixed-copy.html.bz2", disabled).await;

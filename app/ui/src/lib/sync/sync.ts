@@ -82,8 +82,10 @@ export interface Sync {
 /** Don't re-check within a minute: iOS fires visibilitychange repeatedly
  * while the user scrubs the app switcher. */
 const MIN_INTERVAL_S = 60;
-/** Revalidation with cached data races an 8 s timeout; a first-run
- * download gets no timeout. */
+/** Revalidation with cached data waits 8 s for the server to answer; a
+ * first-run download gets no timeout. The body has none either: reading
+ * it waits on the main thread, which can be busy for longer than that on
+ * a phone while it prepares the cached library. */
 const REVALIDATE_TIMEOUT_MS = 8_000;
 
 export function createSync(deps: SyncDeps): Sync {
@@ -122,24 +124,28 @@ export function createSync(deps: SyncDeps): Sync {
     }
 
     async function doSync(rebuild: boolean): Promise<void> {
-        controller = new AbortController();
+        const request = new AbortController();
+        controller = request;
         const hasData = libraryStore.get() !== null;
         const etag = syncStore.get().etag;
         const headers: Record<string, string> = {};
         if (hasData && etag) headers["If-None-Match"] = etag;
         syncStore.patch({ refreshing: true, received: 0, total: null });
-        const signal =
-            hasData && "any" in AbortSignal
-                ? AbortSignal.any([controller.signal, deps.timeout(REVALIDATE_TIMEOUT_MS)])
-                : controller.signal;
+        let answered = false;
+        if (hasData) {
+            deps.timeout(REVALIDATE_TIMEOUT_MS).addEventListener("abort", () => {
+                if (!answered) request.abort();
+            });
+        }
         try {
             const response = await deps.fetchImpl(rebuild ? "/api/v1/index?refresh=1" : "/api/v1/index", {
                 headers,
                 // no-store stops the HTTP cache handing back an opaque 200 that
                 // would silently break age tracking.
                 cache: "no-store",
-                signal,
+                signal: request.signal,
             });
+            answered = true;
             const nowS = Math.round(deps.now() / 1000);
             if (response.status === 304) {
                 syncStore.patch({ status: "ready", refreshing: false, online: true, checkedAt: nowS, error: null });

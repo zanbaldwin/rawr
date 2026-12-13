@@ -167,6 +167,67 @@ describe("sync engine", () => {
     });
 });
 
+describe("the revalidation timeout", () => {
+    /** A server that answers when told to, and a body that arrives when told to. Both fail once the request is
+     * aborted, as fetch does. */
+    function slowServer() {
+        const timer = new AbortController();
+        const gates = { headers: () => {}, body: () => {} };
+        const fetchImpl: SyncDeps["fetchImpl"] = (_, init) => {
+            const signal = init?.signal as AbortSignal;
+            const aborted = new Promise<never>((_, reject) =>
+                signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))),
+            );
+            const body = new Promise<string>((resolve) => {
+                gates.body = () => resolve(indexBody());
+            });
+            const response = {
+                status: 200,
+                ok: true,
+                headers: new Headers({ etag: '"new-br"' }),
+                body: null,
+                text: () => Promise.race([body, aborted]),
+            } as unknown as Response;
+            return Promise.race([
+                new Promise<Response>((resolve) => {
+                    gates.headers = () => resolve(response);
+                }),
+                aborted,
+            ]);
+        };
+        return { timer, gates, fetchImpl };
+    }
+
+    async function withCachedLibrary(fetchImpl: SyncDeps["fetchImpl"], timer: AbortController) {
+        const cache = createMemoryCache();
+        await cache.write(decode(syntheticIndex()), { schema: SCHEMA, etag: '"old-br"', fetchedAt: 1, checkedAt: 1 });
+        const sync = createSync({ fetchImpl, cache, now: () => 1_800_000_000_000, timeout: () => timer.signal });
+        await sync.boot();
+        return sync;
+    }
+
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    it("does not cut off a body that the server has started to send", async () => {
+        const { timer, gates, fetchImpl } = slowServer();
+        const sync = await withCachedLibrary(fetchImpl, timer);
+        gates.headers();
+        await tick();
+        timer.abort();
+        gates.body();
+        await sync.revalidate();
+        expect(sync.syncStore.get()).toMatchObject({ online: true, etag: '"new-br"', error: null });
+    });
+
+    it("gives up when the server has not answered in time", async () => {
+        const { timer, fetchImpl } = slowServer();
+        const sync = await withCachedLibrary(fetchImpl, timer);
+        timer.abort();
+        await sync.revalidate();
+        expect(sync.syncStore.get()).toMatchObject({ status: "ready", online: false, error: { kind: "offline" } });
+    });
+});
+
 describe("serverState", () => {
     it("is checking until the first request of a visit answers, then reachable or offline", async () => {
         const { deps, respond } = harness([new TypeError("Failed to fetch")]);

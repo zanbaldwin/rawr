@@ -32,7 +32,7 @@ use tokio::sync::{Mutex, RwLock};
 pub const CACHE_CONTROL_REVALIDATE: &str = "private, no-cache";
 
 /// The response encoding chosen for a request.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Encoding {
     Identity,
     Gzip,

@@ -5,11 +5,16 @@
 //! assets get `immutable` (gated by `vite_chunks::Manifest::contains`, so
 //! an unhashed file can never be cached forever), `public/` files get a
 //! day, and everything else — `/`, deep links — falls back to the shell
-//! with `no-cache`, **200, never a redirect**.
+//! with `no-cache`, **200, never a redirect**. Text files are compressed
+//! once per encoding, on their first request, and kept for the process's
+//! life: the embed never changes under it.
 
-use axum::http::{Uri, header};
+use crate::index::Encoding;
+use axum::body::Bytes;
+use axum::http::{HeaderMap, HeaderValue, Uri, header};
 use axum::response::{IntoResponse, Response};
-use std::sync::LazyLock;
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
 use vite_chunks::Manifest;
 
 static MANIFEST: LazyLock<Manifest> = LazyLock::new(|| {
@@ -24,7 +29,32 @@ static MANIFEST: LazyLock<Manifest> = LazyLock::new(|| {
 #[exclude = ".gitkeep"]
 struct Assets;
 
-pub async fn serve(uri: Uri) -> Response {
+/// Smaller files are not worth a `Vary` and a compressed copy.
+const COMPRESS_FROM: usize = 1024;
+
+static COMPRESSED: LazyLock<Mutex<HashMap<(String, Encoding), Bytes>>> = LazyLock::new(Mutex::default);
+
+/// The body of `path` in the encoding the request accepts, compressed on first use.
+fn encoded(path: &str, data: &[u8], headers: &HeaderMap) -> (Encoding, Bytes) {
+    let encoding = Encoding::negotiate(headers);
+    if encoding == Encoding::Identity {
+        return (encoding, Bytes::copy_from_slice(data));
+    }
+    let key = (path.to_string(), encoding);
+    if let Some(body) = COMPRESSED.lock().expect("asset cache lock").get(&key) {
+        return (encoding, body.clone());
+    }
+    match encoding.compress(data) {
+        Ok(body) => {
+            let body = Bytes::from(body);
+            COMPRESSED.lock().expect("asset cache lock").insert(key, body.clone());
+            (encoding, body)
+        },
+        Err(_) => (Encoding::Identity, Bytes::copy_from_slice(data)),
+    }
+}
+
+pub async fn serve(uri: Uri, headers: HeaderMap) -> Response {
     let path = uri.path().trim_start_matches('/');
     let Some(file) = Assets::get(path) else {
         // Standard SPA fallback rule: extensionless paths are app routes
@@ -47,14 +77,28 @@ pub async fn serve(uri: Uri) -> Response {
         // Icons, manifest.webmanifest — replaceable, but not hot.
         "public, max-age=86400"
     };
-    (
-        [
-            (header::CONTENT_TYPE, content_type(path)),
-            (header::CACHE_CONTROL, cache_control),
-        ],
-        file.data,
-    )
-        .into_response()
+    let content_type = content_type(path);
+    let base = [
+        (header::CONTENT_TYPE, content_type),
+        (header::CACHE_CONTROL, cache_control),
+    ];
+    if !is_text(content_type) || file.data.len() < COMPRESS_FROM {
+        return (base, file.data).into_response();
+    }
+    let (encoding, body) = encoded(path, &file.data, &headers);
+    let mut response = (base, body).into_response();
+    let response_headers = response.headers_mut();
+    response_headers.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+    if let Some(value) = encoding.content_encoding() {
+        response_headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static(value));
+    }
+    response
+}
+
+fn is_text(content_type: &str) -> bool {
+    content_type.starts_with("text/")
+        || content_type.starts_with("application/manifest")
+        || content_type == "image/svg+xml"
 }
 
 /// The SPA shell: served for `/` and every deep link.
@@ -91,5 +135,30 @@ fn content_type(path: &str) -> &'static str {
         Some("ico") => "image/x-icon",
         Some("woff2") => "font/woff2",
         _ => "application/octet-stream",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Read;
+
+    #[tokio::test]
+    async fn compresses_a_script_once_for_a_client_that_accepts_brotli() {
+        let path = Assets::iter().find(|path| path.ends_with(".js")).expect("a built script");
+        let original = Assets::get(&path).unwrap().data;
+        let mut headers = HeaderMap::new();
+        headers.insert(header::ACCEPT_ENCODING, HeaderValue::from_static("gzip, br"));
+        let uri: Uri = format!("/{path}").parse().unwrap();
+        let response = serve(uri.clone(), headers.clone()).await;
+        assert_eq!(response.headers()[header::CONTENT_ENCODING], "br");
+        assert_eq!(response.headers()[header::VARY], "Accept-Encoding");
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let mut decoded = Vec::new();
+        brotli::Decompressor::new(&body[..], 4096).read_to_end(&mut decoded).unwrap();
+        assert_eq!(decoded, original.as_ref());
+
+        let plain = serve(uri, HeaderMap::new()).await;
+        assert!(plain.headers().get(header::CONTENT_ENCODING).is_none());
     }
 }

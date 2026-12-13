@@ -141,6 +141,7 @@ A layer can import only from the layers below it.
 | `lib/stats/recount.ts`             | The library's count of each bin, and one pass over the works for each choice.           |
 | `lib/stats/chart-library-store.ts` | The columns and the library's counts as a store, built when first asked for.            |
 | `lib/stats/scale.ts`               | When a chart fits its scale to the works that match.                                    |
+| `lib/stats/years.ts`               | The year bins: one bin for every date before AO3 opened, then one per year.             |
 | `lib/stats/treemap.ts`             | The squarified treemap layout of the fandom chart.                                      |
 | `lib/scan.ts`                      | The library scan: starts one, follows it while it runs, asks for a sync.                |
 | `lib/upload.ts`                    | Uploads, two at a time, and a sync when one changed the library.                        |
@@ -165,8 +166,10 @@ charts (`recount`), so that its own bars still show what another choice would gi
 out, as the catalogue does. `chartLibraryStore` builds the columns once per catalogue, and the library's counts (the
 hatching) once per catalogue and set of hidden works. Do not build them in a component: a drag across the bars
 renders once per frame. The choices are in the `chartSelection` store, not in the address, so they stay when you go
-to the catalogue and come back. They hold length bins, years and facet value keys, which stay correct when the
-catalogue is built again. A command that changes nothing returns the same selection, so nothing renders again.
+to the catalogue and come back. They hold length bins, year bins and facet value keys, which stay correct when the
+catalogue is built again. The charts that count by year (the library's Year, Health's stale years) put every date
+before AO3 opened in one "pre-AO3" bin, the year 2007 (`lib/stats/years.ts`), so that the bins stay one run of whole
+numbers and a few works imported from older archives do not stretch the axis back decades. A command that changes nothing returns the same selection, so nothing renders again.
 "Show these works" writes `selectionState` to the address; a test checks that the catalogue then counts the same
 works as the charts. When the fandoms that are not chosen are fewer and that gives the same works, the address
 leaves them out instead of listing the chosen ones. The count in the head is not a live region; the status line says

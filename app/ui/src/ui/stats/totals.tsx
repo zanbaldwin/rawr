@@ -15,6 +15,13 @@ export function TotalsRow({ totals, storage }: Props) {
     const { works, read, versions, words, fandoms, authors } = totals;
     const figures: readonly [string, ReactNode][] = [
         ["works held", formatNumber(works)],
+        ["versions held", formatNumber(versions)],
+        [
+            "words",
+            <data key="words" value={words}>
+                {formatCompact(words)}
+            </data>,
+        ],
         [
             "read",
             <>
@@ -23,15 +30,6 @@ export function TotalsRow({ totals, storage }: Props) {
             </>,
         ],
         ["unread", formatNumber(works - read)],
-        ["versions held", formatNumber(versions)],
-        [
-            "words",
-            <data key="words" value={words}>
-                {formatCompact(words)}
-            </data>,
-        ],
-        ["best versions, decompressed", storage ? formatBytes(storage.content_size) : "—"],
-        ["files on disk", storage ? formatBytes(storage.file_size) : "—"],
         [
             "fandoms / authors",
             <>
@@ -39,6 +37,8 @@ export function TotalsRow({ totals, storage }: Props) {
                 <small>/ {formatNumber(authors)}</small>
             </>,
         ],
+        ["compressed, all files on disk", storage ? formatBytes(storage.file_size) : "—"],
+        ["decompressed, all versions", storage ? formatBytes(storage.content_size) : "—"],
     ];
     return (
         <dl id="totals" aria-label="Totals">

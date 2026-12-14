@@ -5,7 +5,6 @@ pub mod index;
 pub mod observations;
 pub mod reads;
 pub mod scan;
-pub mod stats;
 pub mod summaries;
 pub mod upload;
 pub mod versions;

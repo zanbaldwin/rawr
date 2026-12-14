@@ -13,7 +13,7 @@
 //! the strong ETag carries an encoding suffix because validators are
 //! per-representation.
 
-use crate::dto::{LibraryIndex, SUMMARIES_FORMAT, summary_buckets};
+use crate::dto::{LibraryIndex, SUMMARIES_FORMAT, StorageStatsDto, summary_buckets};
 use crate::error::{ErrorKind, Result};
 use axum::body::Bytes;
 use axum::http::HeaderMap;
@@ -239,6 +239,8 @@ async fn build(
     previous: Option<Arc<CachedIndex>>,
 ) -> Result<CachedIndex> {
     let works = cache.list_works_for_target(target).await.or_raise(|| ErrorKind::Cache)?;
+    let (content_size, file_size) = cache.storage_sizes(target).await.or_raise(|| ErrorKind::Cache)?;
+    let storage = StorageStatsDto { content_size, file_size };
     let target = target.to_string();
     let fandoms = fandoms.clone();
     let generated_at = UtcDateTime::now();
@@ -246,7 +248,7 @@ async fn build(
     // megabytes; keep them off the async threads.
     tokio::task::spawn_blocking(move || -> Result<CachedIndex> {
         let buckets = summary_buckets(&works)?;
-        let mut index = LibraryIndex::build(&target, generated_at, &works, &fandoms, &buckets)?;
+        let mut index = LibraryIndex::build(&target, generated_at, &works, &fandoms, &buckets, storage)?;
         // The snapshot hash covers the body serialised with an empty
         // `snapshot` field and no build time; serialising twice (~ms) buys a
         // validator that can never diverge from the content.
@@ -322,6 +324,15 @@ mod tests {
         let second = cache.current(&repo, "local", &fandoms, true).await.unwrap();
         assert_eq!(first.snapshot, second.snapshot);
         assert_eq!(first.identity, second.identity);
+    }
+
+    #[tokio::test]
+    async fn the_index_carries_the_storage_sizes() {
+        let db = rawr_cache::Database::connect_in_memory().await.unwrap();
+        let cache = IndexCache::new();
+        let cached = cache.current(&Repository::from(&db), "local", &FandomConfig::default(), false).await.unwrap();
+        let index: serde_json::Value = serde_json::from_slice(&cached.identity).unwrap();
+        assert_eq!(index["storage"], serde_json::json!({ "content_size": 0, "file_size": 0 }));
     }
 
     #[tokio::test]

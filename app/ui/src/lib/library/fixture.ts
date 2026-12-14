@@ -30,7 +30,7 @@ export const SYNTHETIC_SUMMARIES: readonly { id: number; summary: string | null 
 /** A small but structurally complete payload. */
 export function syntheticIndex(): LibraryIndex {
     return {
-        format: 4,
+        format: 5,
         snapshot: "abc123",
         generated_at: 1_800_000_000,
         target: "local",
@@ -102,6 +102,7 @@ export function syntheticIndex(): LibraryIndex {
             ],
         },
         summaries: summaryBucketsOf(SYNTHETIC_SUMMARIES).map((bucket) => bucket.hash),
+        storage: { content_size: 4_000_000, file_size: 1_000_000 },
     };
 }
 
@@ -164,6 +165,7 @@ export function indexWith(works: readonly SyntheticWork[]): LibraryIndex {
             history: column((work) => work.history ?? []),
         },
         summaries: summaryBucketsOf(syntheticSummaries(works)).map((bucket) => bucket.hash),
+        storage: { content_size: 0, file_size: 0 },
     };
 }
 

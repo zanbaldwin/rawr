@@ -45,6 +45,10 @@ describe("decode", () => {
         expect(lib.dict.authorsSearch[1]).toBe("beta bee");
     });
 
+    it("keeps the storage sizes with the library", () => {
+        expect(decode(syntheticIndex()).storage).toEqual({ compressed: 1_000_000, decompressed: 4_000_000 });
+    });
+
     it("decodes history into per-work rows", () => {
         const lib = decode(syntheticIndex());
         expect(Array.from(lib.history.offsets)).toEqual([0, 0, 2, 2, 2]);

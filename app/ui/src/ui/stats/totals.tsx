@@ -1,13 +1,12 @@
-import type { StorageStatsDto } from "@rawr/types/StorageStatsDto";
 import type { ReactNode } from "react";
 import { Fragment } from "react";
 import type { Totals } from "../../lib/health/health";
+import type { Library } from "../../lib/library/library";
 import { formatBytes, formatCompact, formatNumber } from "../../lib/wording";
 
 interface Props {
     totals: Totals;
-    /** `null` until the server says. */
-    storage: StorageStatsDto | null;
+    storage: Library["storage"];
 }
 
 /** One row of figures at the top of the sheet. They count the whole archive. */
@@ -37,8 +36,8 @@ export function TotalsRow({ totals, storage }: Props) {
                 <small>/ {formatNumber(authors)}</small>
             </>,
         ],
-        ["compressed, all files on disk", storage ? formatBytes(storage.file_size) : "—"],
-        ["decompressed, all versions", storage ? formatBytes(storage.content_size) : "—"],
+        ["compressed, all files on disk", formatBytes(storage.compressed)],
+        ["decompressed, all versions", formatBytes(storage.decompressed)],
     ];
     return (
         <dl id="totals" aria-label="Totals">

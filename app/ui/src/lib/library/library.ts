@@ -85,6 +85,8 @@ export interface Library {
     history: HistoryCsr;
     /** By summary bucket: the hash of its summaries. */
     summaryHashes: string[];
+    /** Bytes in storage: every file as stored, and every version that has a file, decompressed. */
+    storage: { compressed: number; decompressed: number };
     /** The search fields that the index alone gives, built once by `decode` and kept with the library in the cache,
      * so that a reload does not build them again. */
     searchFields: LibraryFields;

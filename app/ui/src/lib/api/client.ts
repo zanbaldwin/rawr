@@ -3,7 +3,6 @@
 
 import type { ExportResponse } from "@rawr/types/ExportResponse";
 import type { ScanStatusDto } from "@rawr/types/ScanStatusDto";
-import type { StorageStatsDto } from "@rawr/types/StorageStatsDto";
 import type { WorkDetail } from "@rawr/types/WorkDetail";
 import type { Fetch } from "../fetch";
 
@@ -20,8 +19,6 @@ export interface Api {
     scan: () => Promise<ApiResult<ScanStatusDto>>;
     /** Starts a scan of the library storage, or joins the one that runs. */
     startScan: () => Promise<ApiResult<ScanStatusDto>>;
-    /** The library's sizes in bytes, which the index does not hold. */
-    storage: () => Promise<ApiResult<StorageStatsDto>>;
 }
 
 /** The download address of a work's best version. */
@@ -54,6 +51,5 @@ export function createApi(fetchImpl: Fetch): Api {
         exportWork: (workId) => call(`/api/v1/works/${workId}/export`, { method: "POST" }),
         scan: () => call("/api/v1/scan", {}),
         startScan: () => call("/api/v1/scan", { method: "POST" }),
-        storage: () => call("/api/v1/stats", {}),
     };
 }

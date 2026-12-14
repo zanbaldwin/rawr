@@ -35,7 +35,7 @@ type WorkVersions = (u64, Vec<(Version, Vec<File>)>);
 
 /// Bump when the wire shape changes incompatibly; the client refuses
 /// payloads with an unexpected value and re-syncs.
-pub const INDEX_FORMAT: u32 = 4;
+pub const INDEX_FORMAT: u32 = 5;
 
 /// Works share a summary bucket when their ids leave the same remainder.
 pub const SUMMARY_BUCKETS: u32 = 256;
@@ -309,6 +309,7 @@ pub struct LibraryIndex {
     pub works: WorkColumns,
     /// By summary bucket: its `hash`.
     pub summaries: Vec<String>,
+    pub storage: StorageStatsDto,
 }
 
 /// The summaries of the works whose ids leave the remainder `bucket`.
@@ -398,6 +399,7 @@ impl LibraryIndex {
         works: &[WorkVersions],
         fandom_config: &FandomConfig,
         summaries: &[SummaryBucket],
+        storage: StorageStatsDto,
     ) -> Result<Self> {
         let mut authors: Interner<AuthorEntry> = Interner::new();
         let mut fandoms: Interner<String> = Interner::new();
@@ -504,6 +506,7 @@ impl LibraryIndex {
             },
             works: columns,
             summaries: summaries.iter().map(|bucket| bucket.hash.clone()).collect(),
+            storage,
         })
     }
 }
@@ -816,11 +819,11 @@ pub struct ScanStatusDto {
     pub finished_at: Option<i64>,
 }
 
-/// Storage sizes — the only stats the client cannot derive from the index.
-#[derive(Clone, Debug, Serialize)]
+/// The library's sizes in storage, which the works' columns do not give.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "ts", derive(TS), ts(export))]
 pub struct StorageStatsDto {
-    /// Decompressed bytes across best versions.
+    /// Decompressed bytes of every version that has a file in the target.
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub content_size: u64,
     /// On-disk (compressed) bytes.
@@ -1172,6 +1175,7 @@ mod tests {
             &works,
             &FandomConfig::default(),
             &[],
+            StorageStatsDto::default(),
         )
         .expect("index builds");
         assert_eq!(index.format, INDEX_FORMAT);
@@ -1221,6 +1225,7 @@ mod tests {
             &works,
             &FandomConfig::default(),
             &buckets,
+            StorageStatsDto::default(),
         )
         .unwrap();
         assert_eq!(index.summaries[1], buckets[1].hash);
@@ -1258,6 +1263,7 @@ mod tests {
             &works,
             &config,
             &[],
+            StorageStatsDto::default(),
         )
         .expect("index builds");
         // Aliases collapse into one canonical dictionary entry…
@@ -1285,6 +1291,7 @@ mod tests {
             &works,
             &FandomConfig::default(),
             &[],
+            StorageStatsDto::default(),
         )
         .expect("index builds")
     }

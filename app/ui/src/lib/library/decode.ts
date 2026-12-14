@@ -10,10 +10,10 @@ import { SUMMARY_BUCKETS } from "./library";
 
 /** Bump whenever this module's output shape changes; cached copies with
  * another value are discarded and refetched. */
-export const SCHEMA = 5;
+export const SCHEMA = 6;
 
 /** The wire `format` this decoder understands. */
-const WIRE_FORMAT = 4;
+const WIRE_FORMAT = 5;
 
 export class DecodeError extends Error {}
 
@@ -177,6 +177,7 @@ export function decode(index: LibraryIndex): Library {
         notice: Uint8Array.from(w.notice),
         history,
         summaryHashes: index.summaries,
+        storage: { compressed: index.storage.file_size, decompressed: index.storage.content_size },
         perm: {
             // Wire order is already most-recently-added first.
             recent: permutationDesc(count, (i) => -i),

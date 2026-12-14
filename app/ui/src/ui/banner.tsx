@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Route } from "../lib/route";
-import { viewHash } from "../lib/route";
+import { uploadHash, uploadOpen, viewHash } from "../lib/route";
 import { plural } from "../lib/wording";
 import { useApp } from "./app-context";
 import { Icon } from "./icon";
 import { SearchField } from "./search-field";
+import { UploadDialog } from "./upload-dialog";
 import { useStore } from "./use-store";
 
 const SECTIONS: readonly { href: string; label: string; route: Route["name"] }[] = [
@@ -33,11 +34,44 @@ export function Banner() {
                         {section.label}
                     </a>
                 ))}
+                <UploadOpen />
             </nav>
             <SearchField catalogue={catalogue} />
             <QueueOpen />
             <ThemeToggle />
         </header>
+    );
+}
+
+/** Upload, over whichever view is open. The address holds the dialog. */
+function UploadOpen() {
+    const { router } = useApp();
+    const address = useStore(router.routeStore);
+    // Opened here: closing goes back, so that Back does not open it again. Opened by its address: closing replaces the
+    // address.
+    const openedHere = useRef(false);
+    return (
+        <>
+            <button
+                type="button"
+                id="upload-open"
+                aria-haspopup="dialog"
+                onClick={() => {
+                    openedHere.current = true;
+                    router.navigate(uploadHash(router.routeStore.get(), true));
+                }}
+            >
+                Upload
+            </button>
+            <UploadDialog
+                open={uploadOpen(address)}
+                onClose={() => {
+                    if (openedHere.current) router.back();
+                    else router.navigate(uploadHash(router.routeStore.get(), false), { replace: true });
+                    openedHere.current = false;
+                }}
+            />
+        </>
     );
 }
 

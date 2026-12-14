@@ -191,7 +191,7 @@ cite {
         gap: 0.15rem;
         align-self: flex-end;
     }
-    nav a {
+    nav :is(a, button) {
         position: relative;
         display: inline-flex;
         align-items: center;
@@ -205,7 +205,7 @@ cite {
         border: 1px solid transparent;
         border-bottom: 0;
         border-radius: 4px 4px 0 0;
-        &[href]:hover {
+        &:is([href], button):hover {
             color: var(--desk-ink);
         }
         &[aria-current="page"] {
@@ -3133,7 +3133,7 @@ main {
         --hatch: color-mix(in srgb, var(--ink) 14%, transparent);
     }
 
-    /* The sheet's head: the title, when the index was built, and the way to upload */
+    /* The sheet's head: the title and when the index was built */
     & > header {
         position: sticky;
         top: 0;

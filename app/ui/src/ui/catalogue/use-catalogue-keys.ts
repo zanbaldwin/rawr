@@ -10,9 +10,12 @@ interface CatalogueKeys {
     escape: (field: Element | null) => boolean;
 }
 
-/** The catalogue's keys, outside text fields. `/` belongs to the search field, C and H to each card and the entry. */
+/** The catalogue's keys, outside text fields and modal dialogs. `/` belongs to the search field, C and H to each card
+ * and the entry. */
 export function useCatalogueKeys(keys: CatalogueKeys): void {
     const onKey = useEffectEvent((event: KeyboardEvent) => {
+        // A modal dialog over the catalogue, such as Upload, handles its own keys.
+        if (event.target instanceof Element && event.target.closest("dialog:modal")) return;
         const field = textFieldOf(event.target);
         const plain = field === null && !event.ctrlKey && !event.metaKey && !event.altKey;
         const key = event.key.toLowerCase();

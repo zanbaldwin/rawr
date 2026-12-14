@@ -56,10 +56,11 @@ export function holdsCatalogue(route: Route): boolean {
     return route.name === "catalogue" || route.name === "queue";
 }
 
-/** The catalogue state in an address, without the open entry. */
+/** The catalogue state in an address, without the open entry or the upload dialog. */
 export function catalogueParams({ route, params }: RouteState): URLSearchParams {
     const kept = new URLSearchParams(holdsCatalogue(route) ? params : undefined);
     kept.delete("work");
+    kept.delete("upload");
     return kept;
 }
 
@@ -76,8 +77,17 @@ export function statsHash(upload: boolean): string {
     return routeToHash({ name: "stats" }, upload ? new URLSearchParams({ upload: "1" }) : undefined);
 }
 
-export function uploadOpen({ route, params }: RouteState): boolean {
-    return route.name === "stats" && params.get("upload") === "1";
+/** The upload dialog opens over any view. */
+export function uploadOpen({ params }: RouteState): boolean {
+    return params.get("upload") === "1";
+}
+
+/** The same address, with the upload dialog open or not. */
+export function uploadHash({ route, params }: RouteState, open: boolean): string {
+    const next = new URLSearchParams(params);
+    if (open) next.set("upload", "1");
+    else next.delete("upload");
+    return routeToHash(route, next);
 }
 
 export function routeToHash(route: Route, params?: URLSearchParams): string {

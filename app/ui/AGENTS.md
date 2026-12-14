@@ -164,7 +164,7 @@ A layer can import only from the layers below it.
 | `lib/platform/upload.ts`           | The upload adapter: one XHR per file, for its progress events.                          |
 | `lib/platform/decoder.ts`          | Parses and decodes the index and the summary buckets in a worker (`decode-job.ts`).     |
 | `lib/platform/device-storage.ts`   | The browser storage used on this device, and Clear cache and refetch.                   |
-| `ui/stats/`                        | The Stats view: totals, library charts, Health, the scan, this device, uploads.         |
+| `ui/stats/`                        | The Stats view: totals, library charts, Health, the scan, this device.                  |
 | `ui/status-line.tsx`               | A view's one live region, for what its last command came to.                            |
 | `ui/said.tsx`                      | The app-level live region: what just happened to a work, with a way back.               |
 | `ui/time.tsx`                      | `Time` and `Moment`: a day or a moment as `<time>` with its ISO `dateTime`.             |
@@ -208,7 +208,7 @@ latest state in the address, not the state that a deferred render shows.
 | `#/`        | The catalogue. Its query holds the catalogue state.             |
 | `#/queue`   | The queue. Its query keeps the catalogue state.                 |
 | `#/stats`   | Stats: the totals, the library charts, Health, this device.     |
-| `upload=1`  | The upload dialog, over Stats.                                  |
+| `upload=1`  | The upload dialog, over any view. The banner's Upload opens it. |
 | `work=<id>` | The entry drawer for one work, over the catalogue or the queue. |
 
 Old addresses: `#/works/<id>` opens that entry over the catalogue, `#/upload` opens Stats with the upload dialog, and

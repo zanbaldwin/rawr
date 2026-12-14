@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseHash, redirectOf, routeToHash, uploadOpen, viewHash } from "./route";
+import { parseHash, redirectOf, routeToHash, uploadHash, uploadOpen, viewHash } from "./route";
 
 describe("parseHash", () => {
     it("parses the routes", () => {
@@ -40,6 +40,19 @@ describe("viewHash", () => {
 
     it("finds no catalogue state in another view's address", () => {
         expect(viewHash(parseHash("#/stats?q=tea"), "queue")).toBe("#/queue");
+    });
+});
+
+describe("uploadHash", () => {
+    it("opens the upload dialog over the view that is open, and closes it again", () => {
+        const opened = uploadHash(parseHash("#/queue?q=tea&work=5"), true);
+        expect(uploadOpen(parseHash(opened))).toBe(true);
+        expect(parseHash(opened).route).toEqual({ name: "queue" });
+        expect(uploadHash(parseHash(opened), false)).toBe("#/queue?q=tea&work=5");
+    });
+
+    it("leaves the dialog behind on the way between the catalogue and the queue", () => {
+        expect(viewHash(parseHash("#/?q=tea&upload=1"), "queue")).toBe("#/queue?q=tea");
     });
 });
 

@@ -1,12 +1,12 @@
 import { useEffect, useRef } from "react";
-import { assertNever } from "../../lib/result";
-import { serverState } from "../../lib/sync/sync";
-import type { Upload } from "../../lib/upload";
-import { uploading } from "../../lib/upload";
-import { describeFailure, describeUploads, uploadOutcomeWord } from "../../lib/wording";
-import { useApp } from "../app-context";
-import { Icon } from "../icon";
-import { useStore } from "../use-store";
+import { assertNever } from "../lib/result";
+import { serverState } from "../lib/sync/sync";
+import type { Upload } from "../lib/upload";
+import { uploading } from "../lib/upload";
+import { describeFailure, describeUploads, uploadOutcomeWord } from "../lib/wording";
+import { useApp } from "./app-context";
+import { Icon } from "./icon";
+import { useStore } from "./use-store";
 
 /** Where one file has got to, after its name in its row. */
 function UploadProgress({ upload }: { upload: Upload }) {

@@ -68,8 +68,8 @@ interface Props {
     commands: QueueCommands;
 }
 
-/** One column per candidate, the facts in aligned rows. The names stay at the top and the two ways to get a work at
- * the foot, so that both are in reach from any row. */
+/** One column per candidate, the facts in aligned rows: the names at the top and the two ways to get a work at the
+ * foot. */
 export function Comparison({ candidates, chosen, today, exporting, commands }: Props) {
     const { reads } = useApp();
     const { byWork } = useStore(reads.readsStore);

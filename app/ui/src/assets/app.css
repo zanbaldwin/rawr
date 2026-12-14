@@ -127,8 +127,11 @@ legend {
 
 /* Page: the desk holds the banner and the sheets ---------------------------------------------------------- */
 
+/* The page grows with its sheets, so the desk's grain and light are drawn once over its whole length */
 html {
     -webkit-text-size-adjust: 100%;
+    height: auto;
+    min-height: 100%;
 }
 /* React's mount point: the banner and the sheets lie on the desk as if it were not there */
 #root {
@@ -137,11 +140,7 @@ html {
 body {
     display: flex;
     flex-direction: column;
-    height: 100dvh;
-    @media (max-width: 760px) {
-        height: auto;
-        min-height: 100dvh;
-    }
+    min-height: 100dvh;
 }
 /* A search match: highlighter ink, never a stamp */
 b {
@@ -390,7 +389,6 @@ cite {
 
 main {
     flex: 1;
-    min-height: 0;
     position: relative;
     display: grid;
     grid-template-columns: 18.5rem minmax(0, 1fr);
@@ -403,17 +401,21 @@ main {
     & > :is(#facets, #results, #queue, #insights) {
         display: flex;
         flex-direction: column;
-        min-height: 0;
         min-width: 0;
-        overflow: hidden;
+        overflow: clip;
         color: var(--ink);
         border-radius: 2px;
         box-shadow: var(--shadow);
         border: 1px solid var(--sheet-edge);
     }
+    /* The filters stay in sight while the page scrolls the results */
     & > #facets {
         grid-column: 1;
         grid-row: 1;
+        align-self: start;
+        position: sticky;
+        top: var(--gutter);
+        max-height: calc(100dvh - 2 * var(--gutter));
     }
     & > #results {
         grid-column: 2;
@@ -433,8 +435,6 @@ main {
         }
         & > #insights {
             display: block;
-            overflow: auto;
-            overscroll-behavior: contain;
         }
     }
 
@@ -450,8 +450,9 @@ main {
         & > :is(#facets, #results) {
             overflow: visible;
         }
-        [data-view="insights"] & > #insights {
-            overflow: visible;
+        & > #facets {
+            position: static;
+            max-height: none;
         }
         [data-view="browse"][data-facets="open"] & > #results,
         [data-view="browse"][data-facets="folded"] & > #facets {
@@ -841,11 +842,7 @@ main {
     /* Medium widths: the rail stays; unfolded, the sheet lies over the results */
     @media (max-width: 1099px) and (min-width: 761px) {
         [data-facets="open"] & {
-            position: absolute;
             z-index: 20;
-            left: var(--gutter);
-            top: calc(var(--gutter) + 4px);
-            bottom: var(--gutter);
             width: 20rem;
             box-shadow: var(--shadow-big);
         }
@@ -1125,10 +1122,7 @@ main {
 
     & > :is(#drawers, #hits) {
         flex: 1;
-        min-height: 0;
-        overflow: auto;
         background: var(--well);
-        scroll-padding-top: 1rem;
     }
 
     /* An index card. The top line is typed with what decides a read: the status, the length and the chapters.
@@ -1792,9 +1786,6 @@ main {
         #drawers > menu:has(+ #drawers-more button[aria-expanded="false"]) > li:nth-child(n + 7) {
             display: none;
         }
-        & > :is(#drawers, #hits) {
-            overflow: visible;
-        }
         ol {
             padding: 0.7rem 0.55rem;
             gap: 0.7rem;
@@ -1818,9 +1809,9 @@ main {
 /* Detail: the full catalogue entry, a drawer over the right of the sheets ------------------------------------------ */
 
 #detail {
-    position: absolute;
+    position: fixed;
     z-index: 25;
-    inset: calc(var(--gutter) + 4px) var(--gutter) var(--gutter) auto;
+    inset: var(--gutter) var(--gutter) var(--gutter) auto;
     width: min(var(--drawer), calc(100% - 2 * var(--gutter)));
     height: auto;
     max-width: none;
@@ -2351,7 +2342,7 @@ main {
 #queue {
     position: relative;
     grid-template-columns: 15.5rem minmax(0, 1fr);
-    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-rows: auto auto auto 1fr;
     grid-template-areas: "head head" "confirm confirm" "line choice" "line compare";
     background: var(--sheet);
     --surface: var(--sheet);
@@ -2711,11 +2702,10 @@ main {
         }
     }
 
-    /* The comparison: one column per candidate, the facts in aligned rows. The names stay at the top and the two
-     ways to get a work stay at the foot, so both are in reach from any row. */
+    /* The comparison: one column per candidate, the facts in aligned rows. It scrolls sideways when the columns do not
+     fit, and the facts' names stay at its left. */
     #compare {
         grid-area: compare;
-        min-height: 0;
         min-width: 0;
         overflow: auto;
         padding: 0 0.9rem 0 0;
@@ -2764,8 +2754,7 @@ main {
             color: var(--faint);
         }
     }
-    /* The head stays at the top. Its three rows make one cell per candidate: place, move and remove; title and
-       author; choose. */
+    /* The head's three rows make one cell per candidate: place, move and remove; title and author; choose. */
     caption {
         position: absolute;
         width: 1px;
@@ -2773,11 +2762,6 @@ main {
         overflow: hidden;
         clip-path: inset(50%);
         white-space: nowrap;
-    }
-    thead {
-        position: sticky;
-        top: 0;
-        z-index: 2;
     }
     thead :is(th, td) {
         padding: 0 0.7rem;
@@ -3006,8 +2990,6 @@ main {
     }
     tfoot th,
     tfoot td {
-        position: sticky;
-        bottom: 0;
         z-index: 2;
         border-bottom: 0;
         border-top: 2px solid var(--red-rule);
@@ -3113,18 +3095,8 @@ main {
             font-size: 0.7rem;
         }
         #compare {
-            min-height: auto;
-            overflow: auto;
-            max-height: none;
             padding-right: 0.5rem;
             scroll-snap-type: x proximity;
-        }
-        thead,
-        tfoot :is(th, td) {
-            position: static;
-        }
-        tfoot th {
-            position: sticky;
         }
         #lineup {
             border-right: 0;

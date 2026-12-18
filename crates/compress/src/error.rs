@@ -36,13 +36,6 @@ pub enum ErrorKind {
     Io,
 }
 
-impl ErrorKind {
-    /// Returns `true` if retrying might succeed.
-    pub fn is_retryable(&self) -> bool {
-        matches!(self, ErrorKind::Io)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -53,13 +46,6 @@ mod tests {
         assert_eq!(ErrorKind::InvalidData.to_string(), "invalid or corrupted data");
         assert_eq!(ErrorKind::UnsupportedFormat("lz4".to_string()).to_string(), "unsupported format: lz4");
         assert_eq!(ErrorKind::Io.to_string(), "I/O error");
-    }
-
-    #[test]
-    fn error_kind_retryable() {
-        assert!(!ErrorKind::InvalidData.is_retryable());
-        assert!(!ErrorKind::UnsupportedFormat("zstd".to_string()).is_retryable());
-        assert!(ErrorKind::Io.is_retryable());
     }
 
     #[test]

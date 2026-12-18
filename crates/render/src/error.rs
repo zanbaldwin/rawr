@@ -42,15 +42,3 @@ pub enum ErrorKind {
     #[display("no chapter content found in HTML document")]
     NoChapterContent,
 }
-
-impl ErrorKind {
-    /// Returns `true` if retrying might succeed.
-    pub fn is_retryable(&self) -> bool {
-        match self {
-            #[cfg(feature = "pdf")]
-            Self::ChromeTimeout => true,
-            Self::Io => true,
-            _ => false,
-        }
-    }
-}

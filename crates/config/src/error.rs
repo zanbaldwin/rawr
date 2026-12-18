@@ -20,8 +20,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// Actionable error categories for configuration loading.
 ///
 /// Variants describe what the caller should *do*, not what went wrong
-/// internally. Use pattern matching to decide on recovery strategy, or
-/// call [`is_retryable`](ErrorKind::is_retryable) for a quick triage.
+/// internally. Use pattern matching to decide on recovery strategy.
 #[derive(Debug, Display, Error)]
 pub enum ErrorKind {
     /// Config file explicitly specified but not found at the given path.
@@ -38,17 +37,6 @@ pub enum ErrorKind {
     /// severity were produced during post-parse validation.
     #[display("configuration validation failed")]
     Validation { errors: Vec<ConstraintViolation> },
-    /// I/O error during file operations.
-    #[display("I/O error: {_0}")]
-    Io(std::io::Error),
-}
-
-impl ErrorKind {
-    /// Returns `true` if retrying the operation might succeed (currently
-    /// only [`Io`](ErrorKind::Io) errors).
-    pub fn is_retryable(&self) -> bool {
-        matches!(self, Self::Io(_))
-    }
 }
 
 /// A single validation problem found after parsing, tied to a dotted config

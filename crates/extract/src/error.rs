@@ -19,9 +19,6 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// These describe what the caller should *do*, not what went wrong internally.
 #[derive(Debug, Display, Error, Clone, PartialEq, Eq)]
 pub enum ErrorKind {
-    /// The HTML structure is too broken to process.
-    #[display("malformed HTML")]
-    MalformedHtml(#[error(not(source))] String),
     /// The HTML is not a valid AO3 download.
     #[display("invalid AO3 download: missing required structure")]
     InvalidDocument,
@@ -40,13 +37,4 @@ pub enum ErrorKind {
     /// the HTML does not contain them. Extract again from the full document.
     #[display("the word count is empty and the HTML does not contain the chapters")]
     ContentRequired,
-}
-
-impl ErrorKind {
-    /// Returns `true` if retrying might succeed.
-    pub fn is_retryable(&self) -> bool {
-        // There are no retryable errors in this crate, the HTML is
-        // either valid or its not.
-        false
-    }
 }

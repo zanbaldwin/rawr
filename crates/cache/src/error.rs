@@ -31,10 +31,3 @@ pub enum ErrorKind {
     #[display("relationship constraint")]
     Constraint,
 }
-
-impl ErrorKind {
-    /// Returns `true` if retrying might succeed.
-    pub fn is_retryable(&self) -> bool {
-        false
-    }
-}

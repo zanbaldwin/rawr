@@ -24,15 +24,12 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// - [`ErrorKind::Conflict`]
 ///
 /// ### Dependency Errors
-/// - [`ErrorKind::Compression`]
 /// - [`ErrorKind::Cache`]
 /// - [`ErrorKind::Storage`]
 /// - [`ErrorKind::Scan`] - dependency error, but happened during an
 ///   implicit scan of an unknown file.
 #[derive(Debug, Display, Error)]
 pub enum ErrorKind {
-    /// Decompression or re-compression failed during format conversion.
-    Compression,
     /// A cache lookup or update via [`rawr_cache::Repository`] failed.
     Cache,
     /// A storage backend operation (read, write, rename, delete) failed.
@@ -45,13 +42,4 @@ pub enum ErrorKind {
     /// an irreconcilable collision.
     Conflict,
     Io,
-}
-
-impl ErrorKind {
-    /// Returns `true` if retrying might succeed.
-    pub fn is_retryable(&self) -> bool {
-        match self {
-            _ => false,
-        }
-    }
 }

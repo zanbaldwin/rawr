@@ -27,12 +27,3 @@ pub enum ErrorKind {
     Extract,
     Io,
 }
-
-impl ErrorKind {
-    /// Returns `true` if retrying might succeed.
-    pub fn is_retryable(&self) -> bool {
-        match self {
-            _ => false,
-        }
-    }
-}

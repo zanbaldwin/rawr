@@ -37,10 +37,3 @@ pub enum ErrorKind {
     #[display("a stylesheet in `library.styles` could not be loaded")]
     Style,
 }
-
-impl ErrorKind {
-    /// Returns `true` if retrying might succeed.
-    pub fn is_retryable(&self) -> bool {
-        false
-    }
-}

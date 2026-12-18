@@ -24,12 +24,3 @@ pub enum ErrorKind {
     #[display("issue with path generation from template")]
     Template,
 }
-
-impl ErrorKind {
-    /// Returns `true` if retrying might succeed.
-    pub fn is_retryable(&self) -> bool {
-        match self {
-            _ => false,
-        }
-    }
-}

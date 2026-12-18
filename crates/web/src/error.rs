@@ -35,12 +35,6 @@ pub enum ErrorKind {
     /// The request could not be understood.
     #[display("the request could not be understood: {_0}")]
     BadRequest(#[error(not(source))] &'static str),
-    /// The request body is not a type this endpoint accepts.
-    #[display("this endpoint does not accept that content type")]
-    Unsupported,
-    /// The request body exceeds the configured limit.
-    #[display("the upload is too large")]
-    TooLarge,
     /// An uploaded file could not be read.
     #[display("the upload could not be read: {_0}")]
     Upload(#[error(not(source))] String),
@@ -74,18 +68,12 @@ pub enum ErrorKind {
 }
 
 impl ErrorKind {
-    /// Returns `true` if retrying might succeed.
-    pub fn is_retryable(&self) -> bool {
-        matches!(self, Self::Cache | Self::Storage | Self::Reads | Self::Export | Self::Stats)
-    }
-
     /// HTTP status this kind maps to.
     pub fn status(&self) -> StatusCode {
         match self {
             Self::NotFound | Self::Unreadable | Self::ReadNotFound => StatusCode::NOT_FOUND,
             Self::BadRequest(_) => StatusCode::BAD_REQUEST,
-            Self::Unsupported => StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            Self::TooLarge | Self::TooManyObservations => StatusCode::PAYLOAD_TOO_LARGE,
+            Self::TooManyObservations => StatusCode::PAYLOAD_TOO_LARGE,
             Self::Upload(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Index | Self::Cache | Self::Render | Self::Reads | Self::Stats => StatusCode::INTERNAL_SERVER_ERROR,
             Self::Storage | Self::Export => StatusCode::SERVICE_UNAVAILABLE,
@@ -98,8 +86,6 @@ impl ErrorKind {
             Self::NotFound => "not_found",
             Self::Unreadable => "unreadable",
             Self::BadRequest(_) => "bad_request",
-            Self::Unsupported => "unsupported",
-            Self::TooLarge => "too_large",
             Self::Upload(_) => "upload",
             Self::Index => "index",
             Self::Cache => "cache",

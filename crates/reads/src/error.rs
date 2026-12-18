@@ -26,10 +26,3 @@ pub enum ErrorKind {
         reason: String,
     },
 }
-
-impl ErrorKind {
-    /// Returns `true` if retrying might succeed.
-    pub fn is_retryable(&self) -> bool {
-        matches!(self, Self::Storage(_))
-    }
-}

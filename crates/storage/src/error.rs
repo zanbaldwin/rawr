@@ -8,7 +8,6 @@
 //!       to resort to anyhow+thiserror just because I don't want to deal with it.
 
 use derive_more::{Display, Error};
-use rawr_compress::error::{Error as CompressionError, ErrorKind as CompressionErrorKind};
 use std::io::Error as IoError;
 
 /// A storage error with automatic location tracking.
@@ -42,9 +41,6 @@ pub enum ErrorKind {
     /// Backend-specific error
     #[display("backend error: {_0}")]
     BackendError(#[error(not(source))] String),
-    /// Compression/decompression error
-    #[display("compression error: {_0}")]
-    Compression(CompressionErrorKind),
     /// Path rejected by extension filter (e.g. HtmlBackend)
     #[display("filtered path: {_0}")]
     FilteredPath(#[error(not(source))] String),
@@ -52,22 +48,5 @@ pub enum ErrorKind {
 impl From<IoError> for ErrorKind {
     fn from(err: IoError) -> Self {
         Self::Io(err)
-    }
-}
-impl ErrorKind {
-    /// Convert a compression error into a storage error, preserving the
-    /// compress crate's `Exn` frame (error tree) as a child in its own
-    /// error tree.
-    #[track_caller]
-    pub fn compression(err: CompressionError) -> Error {
-        let inner = (*err).clone();
-        err.raise(ErrorKind::Compression(inner))
-    }
-}
-
-impl ErrorKind {
-    /// Returns `true` if retrying might succeed.
-    pub fn is_retryable(&self) -> bool {
-        matches!(self, Self::Io(_) | Self::Network(_) | Self::BackendError(_))
     }
 }

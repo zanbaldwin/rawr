@@ -8,8 +8,6 @@ license.workspace = true
 version.workspace = true
 
 [dependencies]
-derive_more = { workspace = true, features = ["display", "error"] }
-exn = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true, features = [
     "macros",
@@ -17,6 +15,7 @@ sqlx = { workspace = true, features = [
     "runtime-tokio",
     "sqlite",
 ] }
+thiserror = { workspace = true }
 time = { workspace = true, features = ["formatting", "macros"] }
 tokio = { workspace = true }
 tracing = { workspace = true }

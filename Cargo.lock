@@ -3036,10 +3036,9 @@ dependencies = [
 name = "rawr-stats"
 version = "0.3.1"
 dependencies = [
- "derive_more",
- "exn",
  "serde_json",
  "sqlx",
+ "thiserror",
  "time",
  "tokio",
  "tracing",

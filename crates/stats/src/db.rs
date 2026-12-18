@@ -1,7 +1,6 @@
 //! Database connection and pool management.
 
-use crate::error::{ErrorKind, Result};
-use exn::ResultExt;
+use crate::error::Result;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions, SqliteSynchronous};
 use std::path::Path;
 use tracing::instrument;
@@ -17,11 +16,7 @@ pub struct Database {
 
 impl Database {
     async fn new(options: SqliteConnectOptions, max: u32) -> Result<Self> {
-        let pool = SqlitePoolOptions::new()
-            .max_connections(max)
-            .connect_with(options)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+        let pool = SqlitePoolOptions::new().max_connections(max).connect_with(options).await?;
         let db = Self { pool };
         db.migrate().await?;
         Ok(db)
@@ -52,7 +47,7 @@ impl Database {
 
     #[instrument("performing stats database migrations")]
     async fn migrate(&self) -> Result<()> {
-        MIGRATOR.run(&self.pool).await.or_raise(|| ErrorKind::Migration)
+        Ok(MIGRATOR.run(&self.pool).await?)
     }
 
     pub fn pool(&self) -> &SqlitePool {

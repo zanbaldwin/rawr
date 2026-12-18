@@ -1,8 +1,7 @@
 //! Repository for observation rows.
 
 use crate::Database;
-use crate::error::{ErrorKind, Result};
-use exn::ResultExt;
+use crate::error::{Error, Result};
 use sqlx::SqlitePool;
 use std::collections::HashSet;
 use time::macros::format_description;
@@ -72,18 +71,18 @@ impl Repository {
             return self.count_new(observations).await;
         }
         let received_at = UtcDateTime::now().unix_timestamp();
-        let mut tx = self.pool.begin().await.or_raise(|| ErrorKind::Database)?;
+        let mut tx = self.pool.begin().await?;
         let mut summary = InsertSummary::default();
         for observation in observations {
             let inserted = sqlx::query(include_str!("../queries/insert_observation.sql"))
                 .bind(observation.id.as_slice())
-                .bind(i64::try_from(observation.work_id).or_raise(|| ErrorKind::InvalidData("work_id"))?)
+                .bind(i64::try_from(observation.work_id).map_err(|e| Error::invalid_data("work_id", e))?)
                 .bind(observation.observed_at)
                 .bind(received_at)
                 .bind(&observation.url)
                 .bind(&observation.title)
-                .bind(serde_json::to_string(&observation.authors).or_raise(|| ErrorKind::InvalidData("authors"))?)
-                .bind(serde_json::to_string(&observation.fandoms).or_raise(|| ErrorKind::InvalidData("fandoms"))?)
+                .bind(serde_json::to_string(&observation.authors).map_err(|e| Error::invalid_data("authors", e))?)
+                .bind(serde_json::to_string(&observation.fandoms).map_err(|e| Error::invalid_data("fandoms", e))?)
                 .bind(&observation.rating)
                 .bind(&observation.language)
                 .bind(observation.words)
@@ -97,8 +96,7 @@ impl Repository {
                 .bind(observation.published.map(iso_date).transpose()?)
                 .bind(observation.updated.map(iso_date).transpose()?)
                 .execute(&mut *tx)
-                .await
-                .or_raise(|| ErrorKind::Database)?
+                .await?
                 .rows_affected();
             if inserted == 0 {
                 summary.duplicates += 1;
@@ -106,7 +104,7 @@ impl Repository {
                 summary.accepted += 1;
             }
         }
-        tx.commit().await.or_raise(|| ErrorKind::Database)?;
+        tx.commit().await?;
         Ok(summary)
     }
 
@@ -117,8 +115,7 @@ impl Repository {
             let stored: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM observations WHERE id = ?)")
                 .bind(observation.id.as_slice())
                 .fetch_one(&self.pool)
-                .await
-                .or_raise(|| ErrorKind::Database)?;
+                .await?;
             if stored || !seen.insert(observation.id) {
                 summary.duplicates += 1;
             } else {
@@ -130,7 +127,7 @@ impl Repository {
 }
 
 fn iso_date(date: Date) -> Result<String> {
-    date.format(format_description!("[year]-[month]-[day]")).or_raise(|| ErrorKind::InvalidData("date"))
+    date.format(format_description!("[year]-[month]-[day]")).map_err(|e| Error::invalid_data("date", e))
 }
 
 #[cfg(test)]

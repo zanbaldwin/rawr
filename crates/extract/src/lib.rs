@@ -8,7 +8,7 @@ mod truncate;
 use crate::error::{ErrorKind, Result};
 pub use crate::extract::{Datalist, Extractor, Stats, is_valid};
 use crate::models::Version;
-pub use crate::truncate::{ESTIMATED_HEADER_SIZE_BYTES, safe_html_truncate};
+pub use crate::truncate::{ESTIMATED_HEADER_SIZE_BYTES, MAX_HEADER_SIZE_BYTES, header_end, safe_html_truncate};
 use exn::ResultExt;
 use time::UtcDateTime;
 use tracing::instrument;

@@ -12,7 +12,7 @@ pub use self::data::Datalist;
 pub use self::stats::Stats;
 use crate::error::{Error, ErrorKind, Result};
 use crate::models::{Author, Metadata};
-use crate::{ESTIMATED_HEADER_SIZE_BYTES, consts, safe_html_truncate};
+use crate::{MAX_HEADER_SIZE_BYTES, consts, header_end, safe_html_truncate};
 use exn::{OptionExt, ResultExt};
 use html5ever::driver;
 use scraper::{Html, HtmlTreeSink};
@@ -42,9 +42,13 @@ impl Extractor {
     }
 
     /// Construct an [`Extractor`] from a large HTML string; automatically
-    /// truncate the HTML to an appropriate size.
+    /// truncate the HTML to the header.
     pub fn from_long_html(html: impl AsRef<[u8]>) -> Self {
-        Self::from_html(safe_html_truncate(html.as_ref(), ESTIMATED_HEADER_SIZE_BYTES))
+        let html = html.as_ref();
+        match header_end(html) {
+            Some(end) => Self::from_html(&html[..end]),
+            None => Self::from_html(safe_html_truncate(html, MAX_HEADER_SIZE_BYTES)),
+        }
     }
 
     /// Extraction of the metadata automatically performs a validity check,

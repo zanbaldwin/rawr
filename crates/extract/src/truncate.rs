@@ -1,9 +1,32 @@
 //! Utilities for truncating HTML documents for efficient extraction.
 
+use memchr::memmem;
 use memchr::memrchr;
 
-/// The largest header size I've found so far is approx 22.5KiB
+/// Large enough for the header of most works. Works that predate the tag
+/// limit have headers of 40KiB and above, use [`header_end`] to check.
 pub const ESTIMATED_HEADER_SIZE_BYTES: usize = 25 * 1024;
+
+/// The most HTML to read while looking for the end of the header.
+pub const MAX_HEADER_SIZE_BYTES: usize = 1024 * 1024;
+
+const CHAPTERS_MARKER: &[u8] = b"<div id=\"chapters\"";
+
+/// Returns the byte offset where the header (the preface) ends and the
+/// chapters start, or `None` if `html` does not reach the chapters yet.
+///
+/// # Examples
+///
+/// ```rust
+/// use rawr_extract::header_end;
+/// let html = br#"<div id="preface"></div><div id="chapters" class="userstuff">"#;
+/// assert_eq!(header_end(html), Some(24));
+/// assert_eq!(header_end(&html[..20]), None);
+/// ```
+#[must_use]
+pub fn header_end(html: &[u8]) -> Option<usize> {
+    memmem::find(html, CHAPTERS_MARKER)
+}
 
 /// Truncates raw HTML bytes to approximately `max_bytes` while ensuring
 /// the cut point is at a safe boundary (not mid-tag or mid-entity).
@@ -63,6 +86,20 @@ pub fn safe_html_truncate(html: &[u8], max_bytes: usize) -> &[u8] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn header_end_finds_the_chapters() {
+        let html = br#"<div id="preface"><dl class="tags"></dl></div><div id="chapters" class="userstuff"><p>Hi</p></div>"#;
+        let end = header_end(html).unwrap();
+        assert!(html[..end].ends_with(b"</dl></div>"));
+        assert!(html[end..].starts_with(b"<div id=\"chapters\""));
+    }
+
+    #[test]
+    fn header_end_is_none_before_the_chapters() {
+        assert_eq!(header_end(br#"<div id="preface"><dl class="tags">"#), None);
+        assert_eq!(header_end(b""), None);
+    }
 
     #[test]
     fn no_truncation_needed() {

@@ -18,12 +18,17 @@ pub type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, Display, Error)]
 pub enum ErrorKind {
     /// A [`Repository`](rawr_cache::Repository) query or write failed.
+    #[display("could not query or update the library cache")]
     Cache,
     /// Reading from the [`BackendHandle`](rawr_storage::BackendHandle) failed.
+    #[display("could not read the file from storage")]
     Storage,
     /// Decompressing file contents failed.
+    #[display("could not decompress the file")]
     Compression,
     /// Metadata extraction via [`rawr_extract`] failed.
+    #[display("could not read the work's metadata")]
     Extract,
+    #[display("could not read the file")]
     Io,
 }

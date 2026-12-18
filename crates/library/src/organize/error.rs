@@ -31,15 +31,21 @@ pub type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, Display, Error)]
 pub enum ErrorKind {
     /// A cache lookup or update via [`rawr_cache::Repository`] failed.
+    #[display("could not update the library cache")]
     Cache,
     /// A storage backend operation (read, write, rename, delete) failed.
+    #[display("could not read, move or delete the file in storage")]
     Storage,
     /// The [`PathGenerator`](crate::PathGenerator) could not render a path.
+    #[display("could not make the file's library path from the template")]
     Template,
     /// A scan was required to resolve a conflict but failed.
+    #[display("could not scan the file to resolve a conflict")]
     Scan,
     /// Recursive conflict resolution exceeded the depth limit or encountered
     /// an irreconcilable collision.
+    #[display("could not resolve the conflict at the target path")]
     Conflict,
+    #[display("could not recompress the file")]
     Io,
 }

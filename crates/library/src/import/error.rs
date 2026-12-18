@@ -17,18 +17,25 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// Classifies the origin of an import failure.
 #[derive(Debug, Display, Error)]
 pub enum ErrorKind {
-    /// Decompression or re-compression failed during format conversion.
+    /// Decompressing the file contents failed.
+    #[display("could not decompress the file")]
     Compression,
     /// A cache lookup or update via the
     /// [cache repository](rawr_cache::Repository) failed.
+    #[display("could not update the library cache")]
     Cache,
     /// A storage backend operation (read, write, rename, delete) failed.
+    #[display("could not read or write the file in storage")]
     Storage,
     /// The [`PathGenerator`](crate::PathGenerator) could not render a path.
+    #[display("could not make the file's library path from the template")]
     Template,
     /// Metadata extraction via [`rawr_extract`] failed (not a valid AO3 HTML file).
+    #[display("could not read the work's metadata")]
     Extract,
     /// Importing the file required organizing others out of the way.
+    #[display("could not move other files out of the way")]
     Organize,
+    #[display("could not copy the file into the library")]
     Io,
 }

@@ -24,14 +24,17 @@ pub enum ErrorKind {
     ChromeNotFound,
     /// The Chrome process exceeded the allowed execution time.
     #[cfg(feature = "pdf")]
+    #[display("Chrome did not finish in the allowed time")]
     ChromeTimeout,
     /// Chrome exited with a non-zero exit code.
     #[cfg(feature = "pdf")]
     #[display("Chrome exited with code: {_0}")]
     ChromeFailed(#[error(not(source))] i32),
     /// Asset was not loadable (either file or builtin).
+    #[display("asset not found: {_0}")]
     AssetNotFound(#[error(not(source))] String),
     /// An underlying I/O operation failed (file read, temp file creation, etc.).
+    #[display("could not read or write a file")]
     Io,
     /// EPUB archive generation failed.
     #[cfg(feature = "epub")]

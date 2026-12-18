@@ -17,9 +17,13 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug, Display, Error)]
 pub enum ErrorKind {
+    #[display("could not scan the file")]
     Scan,
+    #[display("could not organise the file")]
     Organize,
+    #[display("could not import the file")]
     Import,
+    #[display("could not resolve the conflict at the target path")]
     Conflict,
     #[display("issue with path generation from template")]
     Template,

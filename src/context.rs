@@ -1,9 +1,9 @@
 use crate::cli::Cli;
-use crate::error::{NoTarget, Result};
+use crate::error::{InvalidConfig, NoTarget, Result};
 use miette::IntoDiagnostic;
 use rawr_cache::{Database, Repository};
 use rawr_compress::Compression;
-use rawr_config::error::ConstraintViolation;
+use rawr_config::error::{ConstraintViolation, Error as ConfigError};
 use rawr_config::{Config, Loader};
 use rawr_library::Context as LibraryContext;
 use rawr_output::{IntoLines, Line, Loudness, Output, PALETTE, Piece};
@@ -27,7 +27,11 @@ impl AppContext {
         if let Some(ref cwd) = cli.cwd {
             std::env::set_current_dir(cwd).into_diagnostic()?;
         }
-        let (loaded_from, config, warnings) = Config::load::<PathBuf>(cli.config.clone()).into_diagnostic()?;
+        let (loaded_from, config, warnings) = match Config::load::<PathBuf>(cli.config.clone()) {
+            Ok(loaded) => loaded,
+            Err(ConfigError::Validation { errors }) => return Err(InvalidConfig::new(&errors).into()),
+            Err(error) => return Err(error).into_diagnostic(),
+        };
         let database = Database::connect(config.library.cache.relative()).await.into_diagnostic()?;
         let cache = Repository::new(database.pool().clone(), cli.dry_run);
         let ctx = Self {

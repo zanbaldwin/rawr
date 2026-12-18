@@ -2857,7 +2857,7 @@ dependencies = [
 
 [[package]]
 name = "rawr-app"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "derive_more",
  "exn",
@@ -2871,7 +2871,7 @@ dependencies = [
 
 [[package]]
 name = "rawr-asyncutils"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "futures",
  "pin-project-lite",
@@ -2881,7 +2881,7 @@ dependencies = [
 
 [[package]]
 name = "rawr-cache"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "derive_more",
  "exn",
@@ -2898,7 +2898,7 @@ dependencies = [
 
 [[package]]
 name = "rawr-cli"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "async-stream",
  "clap",
@@ -2932,7 +2932,7 @@ dependencies = [
 
 [[package]]
 name = "rawr-compress"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "async-compression",
  "brotli",
@@ -2952,7 +2952,7 @@ dependencies = [
 
 [[package]]
 name = "rawr-config"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "derive_more",
  "directories",
@@ -2967,7 +2967,7 @@ dependencies = [
 
 [[package]]
 name = "rawr-extract"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "blake3",
  "crc32fast",
@@ -2988,7 +2988,7 @@ dependencies = [
 
 [[package]]
 name = "rawr-library"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "async-stream",
  "blake3",
@@ -3012,7 +3012,7 @@ dependencies = [
 
 [[package]]
 name = "rawr-output"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "clap",
  "console",
@@ -3022,7 +3022,7 @@ dependencies = [
 
 [[package]]
 name = "rawr-reads"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "csv",
  "derive_more",
@@ -3034,7 +3034,7 @@ dependencies = [
 
 [[package]]
 name = "rawr-render"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "derive_more",
  "exn",
@@ -3052,7 +3052,7 @@ dependencies = [
 
 [[package]]
 name = "rawr-stats"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "derive_more",
  "exn",
@@ -3065,7 +3065,7 @@ dependencies = [
 
 [[package]]
 name = "rawr-storage"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -3082,7 +3082,7 @@ dependencies = [
 
 [[package]]
 name = "rawr-web"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "axum",
  "blake3",
@@ -3116,7 +3116,7 @@ dependencies = [
 
 [[package]]
 name = "rawr-xhtml"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "html5ever",
  "scraper",

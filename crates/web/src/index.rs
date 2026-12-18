@@ -19,11 +19,10 @@
 //! per-representation.
 
 use crate::dto::{LibraryIndex, SUMMARIES_FORMAT, StorageStatsDto, summary_buckets};
-use crate::error::{ErrorKind, Result};
+use crate::error::{Error, Result};
 use axum::body::Bytes;
 use axum::http::HeaderMap;
 use axum::http::header;
-use exn::ResultExt;
 use rawr_cache::{Repository, SnapshotToken};
 use rawr_config::models::FandomConfig;
 use std::collections::HashMap;
@@ -231,7 +230,7 @@ impl IndexCache {
         force: bool,
     ) -> Result<Arc<CachedIndex>> {
         if !force {
-            let token = cache.snapshot_token(target).await.or_raise(|| ErrorKind::Cache)?;
+            let token = cache.snapshot_token(target).await?;
             let generation = self.generation.load(Ordering::Relaxed);
             if let Some(cached) = self.fresh(token, generation).await {
                 return Ok(cached);
@@ -273,7 +272,7 @@ impl IndexCache {
         force: bool,
     ) -> Result<Arc<CachedIndex>> {
         let _guard = self.building.lock().await;
-        let token = cache.snapshot_token(target).await.or_raise(|| ErrorKind::Cache)?;
+        let token = cache.snapshot_token(target).await?;
         let generation = self.generation.load(Ordering::Relaxed);
         if !force && let Some(cached) = self.fresh(token, generation).await {
             return Ok(cached);
@@ -301,8 +300,8 @@ async fn build(
     previous: Option<Arc<CachedIndex>>,
 ) -> Result<CachedIndex> {
     let started = std::time::Instant::now();
-    let works = cache.list_works_for_target(target).await.or_raise(|| ErrorKind::Cache)?;
-    let (content_size, file_size) = cache.storage_sizes(target).await.or_raise(|| ErrorKind::Cache)?;
+    let works = cache.list_works_for_target(target).await?;
+    let (content_size, file_size) = cache.storage_sizes(target).await?;
     let storage = StorageStatsDto { content_size, file_size };
     let read = started.elapsed();
     let target = target.to_string();
@@ -319,7 +318,7 @@ async fn build(
         // `snapshot` field and no build time; serialising twice (~ms) buys a
         // validator that can never diverge from the content.
         let built_at = std::mem::take(&mut index.generated_at);
-        let unsalted = serde_json::to_vec(&index).or_raise(|| ErrorKind::Index)?;
+        let unsalted = serde_json::to_vec(&index).map_err(Error::index)?;
         let snapshot = blake3::hash(&unsalted).to_hex()[..16].to_string();
         if let Some(previous) = previous.filter(|previous| previous.snapshot == snapshot) {
             tracing::info!(
@@ -332,17 +331,17 @@ async fn build(
         }
         index.generated_at = built_at;
         index.snapshot = snapshot.clone();
-        let identity = serde_json::to_vec(&index).or_raise(|| ErrorKind::Index)?;
+        let identity = serde_json::to_vec(&index).map_err(Error::index)?;
         let serialised = started.elapsed() - built;
 
         let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::new(6));
-        gzip.write_all(&identity).or_raise(|| ErrorKind::Index)?;
-        let gzip = gzip.finish().or_raise(|| ErrorKind::Index)?;
+        gzip.write_all(&identity).map_err(Error::index)?;
+        let gzip = gzip.finish().map_err(Error::index)?;
 
         let mut brotli_out = Vec::new();
         {
             let mut writer = brotli::CompressorWriter::new(&mut brotli_out, 4096, 5, 22);
-            writer.write_all(&identity).or_raise(|| ErrorKind::Index)?;
+            writer.write_all(&identity).map_err(Error::index)?;
         }
         let compressed = started.elapsed() - built - serialised;
 
@@ -362,7 +361,7 @@ async fn build(
                 .iter()
                 .map(|bucket| serde_json::to_vec(bucket).map(Bytes::from))
                 .collect::<std::result::Result<_, _>>()
-                .or_raise(|| ErrorKind::Index)?,
+                .map_err(Error::index)?,
             everything: std::sync::Mutex::default(),
         };
         Ok(CachedIndex {
@@ -376,7 +375,7 @@ async fn build(
         })
     })
     .await
-    .or_raise(|| ErrorKind::Index)?
+    .map_err(Error::index)?
 }
 
 #[cfg(test)]

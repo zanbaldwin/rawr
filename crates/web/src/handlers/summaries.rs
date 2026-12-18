@@ -5,13 +5,12 @@
 //! visit. There is no validator: a client never asks for what it has.
 
 use crate::dto::SUMMARY_BUCKETS;
-use crate::error::{ErrorKind, Result, WebError};
+use crate::error::{Error, Result};
 use crate::index::{CACHE_CONTROL_REVALIDATE, Encoding};
 use crate::state::AppState;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use exn::{ResultExt, bail};
 
 #[derive(serde::Deserialize)]
 pub struct SummariesQuery {
@@ -25,7 +24,7 @@ fn wanted(list: &str) -> Result<Vec<u32>> {
     for part in list.split(',').filter(|part| !part.is_empty()) {
         match part.parse::<u32>() {
             Ok(bucket) if bucket < SUMMARY_BUCKETS => buckets.push(bucket),
-            _ => bail!(ErrorKind::BadRequest("`b` must list bucket numbers below 256")),
+            _ => return Err(Error::BadRequest("`b` must list bucket numbers below 256")),
         }
     }
     buckets.sort_unstable();
@@ -37,14 +36,14 @@ pub async fn summaries(
     State(state): State<AppState>,
     Query(query): Query<SummariesQuery>,
     headers: HeaderMap,
-) -> std::result::Result<Response, WebError> {
+) -> Result<Response> {
     let wanted = query.b.as_deref().map(wanted).transpose()?;
     let cached = state.index.current(&state.cache, &state.target, &state.fandoms, false).await?;
     let encoding = Encoding::negotiate(&headers);
     let body = tokio::task::spawn_blocking(move || cached.summaries.body(wanted.as_deref(), encoding))
         .await
-        .or_raise(|| ErrorKind::Index)?
-        .or_raise(|| ErrorKind::Index)?;
+        .map_err(Error::index)?
+        .map_err(Error::index)?;
     let mut response = (StatusCode::OK, body).into_response();
     let headers_mut = response.headers_mut();
     headers_mut.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json; charset=utf-8"));

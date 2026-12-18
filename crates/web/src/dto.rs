@@ -16,8 +16,7 @@
 //! id, each with a hash in the index. A client fetches only the buckets
 //! whose hash changed, and keeps them for the offline detail view.
 
-use crate::error::{ErrorKind, Result};
-use exn::{OptionExt, ResultExt};
+use crate::error::{Error, Result};
 use rawr_config::models::FandomConfig;
 use rawr_extract::models::{Author, Rating, SeriesPosition, TagKind, Version, Warning};
 use rawr_reads::{ReadEntry, ReadLog};
@@ -340,9 +339,9 @@ pub struct SummariesPayload {
 pub fn summary_buckets(works: &[WorkVersions]) -> Result<Vec<SummaryBucket>> {
     let mut by_bucket: Vec<Vec<(u32, &str)>> = vec![Vec::new(); SUMMARY_BUCKETS as usize];
     for (work_id, versions) in works {
-        let (best, _) = versions.first().ok_or_raise(|| ErrorKind::Index)?;
+        let (best, _) = versions.first().ok_or(Error::Index(None))?;
         let Some(summary) = &best.metadata.summary else { continue };
-        let id = u32::try_from(*work_id).or_raise(|| ErrorKind::Index)?;
+        let id = u32::try_from(*work_id).map_err(Error::index)?;
         by_bucket[(id % SUMMARY_BUCKETS) as usize].push((id, summary));
     }
     (0..SUMMARY_BUCKETS)
@@ -351,7 +350,7 @@ pub fn summary_buckets(works: &[WorkVersions]) -> Result<Vec<SummaryBucket>> {
             entries.sort_unstable_by_key(|(id, _)| *id);
             let (ids, summaries): (Vec<u32>, Vec<String>) =
                 entries.into_iter().map(|(id, summary)| (id, summary.to_string())).unzip();
-            let content = serde_json::to_vec(&(&ids, &summaries)).or_raise(|| ErrorKind::Index)?;
+            let content = serde_json::to_vec(&(&ids, &summaries)).map_err(Error::index)?;
             let hash = blake3::hash(&content).to_hex()[..16].to_string();
             Ok(SummaryBucket { bucket, hash, ids, summaries })
         })
@@ -407,7 +406,7 @@ impl LibraryIndex {
         let mut series: Interner<(u32, String)> = Interner::new();
         let mut tags: Interner<(String, u8)> = Interner::new();
 
-        let count = u32::try_from(works.len()).or_raise(|| ErrorKind::Index)?;
+        let count = u32::try_from(works.len()).map_err(Error::index)?;
         let mut columns = WorkColumns {
             id: Vec::with_capacity(works.len()),
             hash: Vec::with_capacity(works.len()),
@@ -433,10 +432,10 @@ impl LibraryIndex {
         };
 
         for (work_id, versions) in works {
-            let (best, _) = versions.first().ok_or_raise(|| ErrorKind::Index)?;
+            let (best, _) = versions.first().ok_or(Error::Index(None))?;
             let m = &best.metadata;
             // A silent wrap here would corrupt every URL for the work.
-            columns.id.push(u32::try_from(*work_id).or_raise(|| ErrorKind::Index)?);
+            columns.id.push(u32::try_from(*work_id).map_err(Error::index)?);
             columns.hash.push(format!("{:08x}", best.crc32));
             columns.title.push(m.title.clone());
             columns.authors.push(m.authors.iter().map(|a| authors.intern(&author_entry(a))).collect());
@@ -459,7 +458,7 @@ impl LibraryIndex {
             }));
             columns.rating.push(rating_code(m.rating));
             columns.warnings.push(m.warnings.iter().fold(0u8, |acc, w| acc | warning_bit(*w)));
-            columns.words.push(u32::try_from(m.words).or_raise(|| ErrorKind::Index)?);
+            columns.words.push(u32::try_from(m.words).map_err(Error::index)?);
             columns.chapters.push(m.chapters.written);
             columns.chapters_total.push(m.chapters.total.map_or(-1, |t| i32::try_from(t).unwrap_or(i32::MAX)));
             columns.complete.push(u8::from(m.chapters.is_complete()));
@@ -472,8 +471,8 @@ impl LibraryIndex {
                     .max()
                     .unwrap_or(0),
             );
-            columns.versions.push(u32::try_from(versions.len()).or_raise(|| ErrorKind::Index)?);
-            columns.bytes.push(u32::try_from(best.length).or_raise(|| ErrorKind::Index)?);
+            columns.versions.push(u32::try_from(versions.len()).map_err(Error::index)?);
+            columns.bytes.push(u32::try_from(best.length).map_err(Error::index)?);
             columns.notice.push(u8::from(versions.iter().any(|(newer, _)| {
                 versions.iter().any(|(older, _)| {
                     newer.metadata.last_modified > older.metadata.last_modified
@@ -526,7 +525,7 @@ fn version_point(version: &Version) -> VersionPoint {
 }
 
 fn series_ref(position: &SeriesPosition, interner: &mut Interner<(u32, String)>) -> Result<SeriesRef> {
-    let id = u32::try_from(position.id).or_raise(|| ErrorKind::Index)?;
+    let id = u32::try_from(position.id).map_err(Error::index)?;
     Ok(SeriesRef {
         i: interner.intern(&(id, position.name.clone())),
         pos: position.position,
@@ -659,7 +658,7 @@ impl WorkDetail {
     ///
     /// [`Repository::get_by_work_id`]: rawr_cache::Repository::get_by_work_id
     pub fn build(work_id: u64, versions: &[(Version, Vec<File>)]) -> Result<Self> {
-        let work_id = u32::try_from(work_id).or_raise(|| ErrorKind::Index)?;
+        let work_id = u32::try_from(work_id).map_err(Error::index)?;
         let versions = versions
             .iter()
             .enumerate()
@@ -684,11 +683,11 @@ fn version_dto(version: &Version, files: &[File], is_best: bool) -> Result<Versi
             short: row.short.to_string(),
             label: row.label.to_string(),
         })
-        .ok_or_raise(|| ErrorKind::Index)?;
+        .ok_or(Error::Index(None))?;
     Ok(VersionDto {
         content_hash: version.hash.clone(),
         id: format!("{:08x}", version.crc32),
-        length: u32::try_from(version.length).or_raise(|| ErrorKind::Index)?,
+        length: u32::try_from(version.length).map_err(Error::index)?,
         extracted_at: datetime_rfc3339(version.extracted_at)?,
         is_best,
         metadata: MetadataDto {
@@ -708,7 +707,7 @@ fn version_dto(version: &Version, files: &[File], is_best: bool) -> Result<Versi
                 .iter()
                 .map(|s| {
                     Ok(SeriesDto {
-                        id: u32::try_from(s.id).or_raise(|| ErrorKind::Index)?,
+                        id: u32::try_from(s.id).map_err(Error::index)?,
                         name: s.name.clone(),
                         position: s.position,
                     })
@@ -741,7 +740,7 @@ fn version_dto(version: &Version, files: &[File], is_best: bool) -> Result<Versi
                 total: m.chapters.total,
                 complete: m.chapters.is_complete(),
             },
-            words: u32::try_from(m.words).or_raise(|| ErrorKind::Index)?,
+            words: u32::try_from(m.words).map_err(Error::index)?,
             published: date_iso(m.published),
             last_modified: date_iso(m.last_modified),
         },
@@ -752,7 +751,7 @@ fn version_dto(version: &Version, files: &[File], is_best: bool) -> Result<Versi
                     target: f.target.clone(),
                     path: f.path.to_string(),
                     compression: f.compression.to_string(),
-                    size: u32::try_from(f.size).or_raise(|| ErrorKind::Index)?,
+                    size: u32::try_from(f.size).map_err(Error::index)?,
                     file_hash: f.file_hash.clone(),
                     discovered_at: datetime_rfc3339(f.discovered_at)?,
                 })
@@ -922,7 +921,7 @@ impl ReadLogDto {
             chapter_update: Vec::with_capacity(entries.len()),
         };
         for entry in entries {
-            dto.work_id.push(u32::try_from(entry.work_id).or_raise(|| ErrorKind::Reads)?);
+            dto.work_id.push(u32::try_from(entry.work_id).map_err(Error::reads)?);
             dto.date.push(date_to_days(entry.date));
             dto.chapter_update.push(u8::from(entry.chapter_update));
         }
@@ -944,7 +943,7 @@ pub struct ReadEventDto {
 impl ReadEventDto {
     pub fn to_entry(&self) -> Result<ReadEntry> {
         let date = Date::parse(&self.date, format_description!("[year]-[month]-[day]"))
-            .or_raise(|| ErrorKind::BadRequest("`date` must be a YYYY-MM-DD date"))?;
+            .map_err(|_| Error::BadRequest("`date` must be a YYYY-MM-DD date"))?;
         Ok(ReadEntry {
             date,
             work_id: u64::from(self.work_id),
@@ -982,9 +981,9 @@ impl VersionKeys {
             words: Vec::with_capacity(keys.len()),
         };
         for &(work_id, chapters, words) in keys {
-            dto.work_id.push(u32::try_from(work_id).or_raise(|| ErrorKind::Index)?);
+            dto.work_id.push(u32::try_from(work_id).map_err(Error::index)?);
             dto.chapters.push(chapters);
-            dto.words.push(u32::try_from(words).or_raise(|| ErrorKind::Index)?);
+            dto.words.push(u32::try_from(words).map_err(Error::index)?);
         }
         Ok(dto)
     }
@@ -1022,16 +1021,16 @@ pub struct Observation {
 impl Observation {
     /// Validate the fields that are strings on the wire.
     pub fn to_model(&self) -> Result<rawr_stats::Observation> {
-        let id = uuid::Uuid::try_parse(&self.id).or_raise(|| ErrorKind::BadRequest("`id` must be a UUID"))?;
+        let id = uuid::Uuid::try_parse(&self.id).map_err(|_| Error::BadRequest("`id` must be a UUID"))?;
         if id.get_version_num() != 7 || id.get_variant() != uuid::Variant::RFC4122 {
-            exn::bail!(ErrorKind::BadRequest("`id` must be a UUIDv7"));
+            return Err(Error::BadRequest("`id` must be a UUIDv7"));
         }
         let date = |value: &Option<String>| {
             value
                 .as_deref()
                 .map(|text| Date::parse(text, format_description!("[year]-[month]-[day]")))
                 .transpose()
-                .or_raise(|| ErrorKind::BadRequest("`published` and `updated` must be YYYY-MM-DD dates"))
+                .map_err(|_| Error::BadRequest("`published` and `updated` must be YYYY-MM-DD dates"))
         };
         Ok(rawr_stats::Observation {
             id: id.into_bytes(),
@@ -1090,9 +1089,9 @@ pub fn date_iso(date: Date) -> String {
 /// anyway).
 pub fn datetime_rfc3339(datetime: UtcDateTime) -> Result<String> {
     OffsetDateTime::from_unix_timestamp(datetime.unix_timestamp())
-        .or_raise(|| ErrorKind::Index)?
+        .map_err(Error::index)?
         .format(&Rfc3339)
-        .or_raise(|| ErrorKind::Index)
+        .map_err(Error::index)
 }
 
 #[cfg(test)]
@@ -1372,7 +1371,7 @@ mod tests {
         assert!(entry.chapter_update);
 
         let bad = ReadEventDto { date: "23/10/2026".into(), ..event };
-        assert!(matches!(&*bad.to_entry().unwrap_err(), ErrorKind::BadRequest(_)));
+        assert!(matches!(bad.to_entry().unwrap_err(), Error::BadRequest(_)));
     }
 
     fn observation(id: &str) -> Observation {
@@ -1398,12 +1397,12 @@ mod tests {
         assert_eq!((None, None), (model.updated, model.kudos));
 
         for id in ["not-a-uuid", "550e8400-e29b-41d4-a716-446655440000"] {
-            assert!(matches!(&*observation(id).to_model().unwrap_err(), ErrorKind::BadRequest(_)));
+            assert!(matches!(observation(id).to_model().unwrap_err(), Error::BadRequest(_)));
         }
         let bad_date = Observation {
             updated: Some("7 Jul 2026".into()),
             ..observation("019ad8a0-7c3e-7a12-8f00-0123456789ab")
         };
-        assert!(matches!(&*bad_date.to_model().unwrap_err(), ErrorKind::BadRequest(_)));
+        assert!(matches!(bad_date.to_model().unwrap_err(), Error::BadRequest(_)));
     }
 }

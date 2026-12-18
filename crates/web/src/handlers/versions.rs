@@ -1,13 +1,13 @@
 //! `GET /api/v1/versions` — every archived version as parallel columns.
 
-use crate::error::WebError;
+use crate::error::Result;
 use crate::index::{CACHE_CONTROL_REVALIDATE, Encoding};
 use crate::state::AppState;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 
-pub async fn versions(State(state): State<AppState>, headers: HeaderMap) -> std::result::Result<Response, WebError> {
+pub async fn versions(State(state): State<AppState>, headers: HeaderMap) -> Result<Response> {
     let cached = state.versions.current(&state.cache, &state.target).await?;
     let encoding = Encoding::negotiate(&headers);
     let etag = cached.etag(encoding);

@@ -30,8 +30,6 @@ blake3 = { workspace = true }
 # Direct flate2/brotli at moderate levels: rawr-compress hard-codes maximum
 # levels by design, and q11 brotli over a ~6 MB index is seconds of latency.
 brotli = { workspace = true }
-derive_more = { workspace = true, features = ["display", "error"] }
-exn = { workspace = true }
 flate2 = { workspace = true }
 futures = { workspace = true, features = ["std"] }
 rawr-app = { workspace = true, features = ["render"] }
@@ -46,6 +44,7 @@ rawr-stats = { workspace = true }
 rawr-storage = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
+thiserror = { workspace = true }
 time = { workspace = true, features = ["formatting", "macros", "parsing"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal"] }
 tokio-util = { workspace = true, features = ["compat", "io"] }

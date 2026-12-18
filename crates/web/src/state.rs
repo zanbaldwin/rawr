@@ -1,9 +1,8 @@
 //! Shared server state, built once at boot via `rawr-app` wiring.
 
-use crate::error::{ErrorKind, Result};
+use crate::error::StartupError;
 use crate::index::IndexCache;
 use crate::versions::VersionsCache;
-use exn::{OptionExt, ResultExt};
 use rawr_app::BackendPurpose;
 use rawr_cache::Repository;
 use rawr_config::Config;
@@ -64,27 +63,21 @@ pub struct Inner {
 }
 
 impl AppState {
-    pub async fn build(config: &Config, cache: Repository, dry_run: bool) -> Result<Self> {
+    pub async fn build(config: &Config, cache: Repository, dry_run: bool) -> Result<Self, StartupError> {
         let library = rawr_app::backend_by_purpose(config, BackendPurpose::Import, dry_run)
-            .await
-            .or_raise(|| ErrorKind::Storage)?
-            .ok_or_raise(|| ErrorKind::BadRequest("no import target configured"))?;
-        let library_ctx = rawr_app::library_context(config, config.library.compression, dry_run)
-            .await
-            .or_raise(|| ErrorKind::Storage)?;
-        let styles = rawr_app::styles_for(config, StyleFormat::Epub).or_raise(|| ErrorKind::Render)?;
-        let export_paths = rawr_app::export_path_generator(config).or_raise(|| ErrorKind::Index)?;
+            .await?
+            .ok_or(StartupError::NoTarget("import"))?;
+        let library_ctx = rawr_app::library_context(config, config.library.compression, dry_run).await?;
+        let styles = rawr_app::styles_for(config, StyleFormat::Epub)?;
+        let export_paths = rawr_app::export_path_generator(config)?;
         let export = rawr_app::backend_by_purpose(config, BackendPurpose::Export, dry_run)
-            .await
-            .or_raise(|| ErrorKind::Storage)?
-            .ok_or_raise(|| ErrorKind::BadRequest("no export target configured"))?;
+            .await?
+            .ok_or(StartupError::NoTarget("export"))?;
         let reads = rawr_app::backend_by_purpose(config, BackendPurpose::Reads, dry_run)
-            .await
-            .or_raise(|| ErrorKind::Storage)?
-            .ok_or_raise(|| ErrorKind::BadRequest("no reads target configured"))?;
-        let reads_path = ValidPath::new(&config.library.reads).or_raise(|| ErrorKind::Reads)?;
-        let stats_db =
-            rawr_stats::Database::connect(config.library.stats_path()).await.or_raise(|| ErrorKind::Stats)?;
+            .await?
+            .ok_or(StartupError::NoTarget("reads"))?;
+        let reads_path = ValidPath::new(&config.library.reads).map_err(StartupError::ReadsPath)?;
+        let stats_db = rawr_stats::Database::connect(config.library.stats_path()).await?;
         let stats = rawr_stats::Repository::new(stats_db.pool().clone(), dry_run);
         Ok(Self(Arc::new(Inner {
             cache,

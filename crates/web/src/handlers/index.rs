@@ -1,6 +1,6 @@
 //! `GET /api/v1/index` — the whole-library sync payload.
 
-use crate::error::WebError;
+use crate::error::Result;
 use crate::index::{CACHE_CONTROL_REVALIDATE, Encoding};
 use crate::state::AppState;
 use axum::extract::{Query, State};
@@ -19,7 +19,7 @@ pub async fn index(
     State(state): State<AppState>,
     Query(query): Query<IndexQuery>,
     headers: HeaderMap,
-) -> std::result::Result<Response, WebError> {
+) -> Result<Response> {
     let force = query.refresh == Some(1);
     let cached = state.index.current(&state.cache, &state.target, &state.fandoms, force).await?;
     let encoding = Encoding::negotiate(&headers);

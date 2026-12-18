@@ -13,14 +13,13 @@
 //! `POST /works/{work_id}/export` does that for the best version.
 
 use crate::dto::ExportResponse;
-use crate::error::{ErrorKind, WebError};
+use crate::error::{Error, Result};
 use crate::state::AppState;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use exn::{OptionExt, ResultExt};
 use rawr_extract::Extractor;
 use rawr_extract::models::Version;
 use rawr_render::epub::EpubInput;
@@ -37,19 +36,14 @@ pub async fn best_epub(
     State(state): State<AppState>,
     Path(work_id): Path<u64>,
     headers: HeaderMap,
-) -> std::result::Result<Response, WebError> {
-    let (version, files) = state
-        .cache
-        .get_best_for_work_id(work_id)
-        .await
-        .or_raise(|| ErrorKind::Cache)?
-        .ok_or_raise(|| ErrorKind::NotFound)?;
+) -> Result<Response> {
+    let (version, files) = state.cache.get_best_for_work_id(work_id).await?.ok_or(Error::NotFound)?;
     let mut response = serve_epub(&state, &version, &files, &headers).await?;
     // Point clients at the stable content-addressed URL.
     response.headers_mut().insert(
         header::CONTENT_LOCATION,
         header::HeaderValue::from_str(&format!("/api/v1/versions/{}/download.epub", version.hash))
-            .or_raise(|| ErrorKind::Render)?,
+            .map_err(Error::render)?,
     );
     Ok(response)
 }
@@ -58,13 +52,8 @@ pub async fn version_epub(
     State(state): State<AppState>,
     Path(cid): Path<String>,
     headers: HeaderMap,
-) -> std::result::Result<Response, WebError> {
-    let (version, files) = state
-        .cache
-        .get_by_content_hash(&cid)
-        .await
-        .or_raise(|| ErrorKind::Cache)?
-        .ok_or_raise(|| ErrorKind::NotFound)?;
+) -> Result<Response> {
+    let (version, files) = state.cache.get_by_content_hash(&cid).await?.ok_or(Error::NotFound)?;
     let mut response = serve_epub(&state, &version, &files, &headers).await?;
     response
         .headers_mut()
@@ -72,40 +61,20 @@ pub async fn version_epub(
     Ok(response)
 }
 
-pub async fn export_epub(
-    State(state): State<AppState>,
-    Path(cid): Path<String>,
-) -> std::result::Result<Json<ExportResponse>, WebError> {
-    let (version, files) = state
-        .cache
-        .get_by_content_hash(&cid)
-        .await
-        .or_raise(|| ErrorKind::Cache)?
-        .ok_or_raise(|| ErrorKind::NotFound)?;
+pub async fn export_epub(State(state): State<AppState>, Path(cid): Path<String>) -> Result<Json<ExportResponse>> {
+    let (version, files) = state.cache.get_by_content_hash(&cid).await?.ok_or(Error::NotFound)?;
     export(&state, &version, &files).await
 }
 
-pub async fn export_best(
-    State(state): State<AppState>,
-    Path(work_id): Path<u64>,
-) -> std::result::Result<Json<ExportResponse>, WebError> {
-    let (version, files) = state
-        .cache
-        .get_best_for_work_id(work_id)
-        .await
-        .or_raise(|| ErrorKind::Cache)?
-        .ok_or_raise(|| ErrorKind::NotFound)?;
+pub async fn export_best(State(state): State<AppState>, Path(work_id): Path<u64>) -> Result<Json<ExportResponse>> {
+    let (version, files) = state.cache.get_best_for_work_id(work_id).await?.ok_or(Error::NotFound)?;
     export(&state, &version, &files).await
 }
 
-async fn export(
-    state: &AppState,
-    version: &Version,
-    files: &[File],
-) -> std::result::Result<Json<ExportResponse>, WebError> {
+async fn export(state: &AppState, version: &Version, files: &[File]) -> Result<Json<ExportResponse>> {
     let bytes = rendered(state, version, files).await?;
-    let path = state.export_paths.generate(version, "epub", None).or_raise(|| ErrorKind::Export)?;
-    state.export.write(&path, &bytes).await.or_raise(|| ErrorKind::Export)?;
+    let path = state.export_paths.generate(version, "epub", None).map_err(Error::export)?;
+    state.export.write(&path, &bytes).await.map_err(Error::export)?;
     Ok(Json(ExportResponse {
         dry_run: state.dry_run,
         target: state.export.name().to_string(),
@@ -113,12 +82,7 @@ async fn export(
     }))
 }
 
-async fn serve_epub(
-    state: &AppState,
-    version: &Version,
-    files: &[File],
-    headers: &HeaderMap,
-) -> std::result::Result<Response, WebError> {
+async fn serve_epub(state: &AppState, version: &Version, files: &[File], headers: &HeaderMap) -> Result<Response> {
     let etag = format!("\"{}-{}\"", &version.hash[..16], RENDERER_REV);
     if if_none_match(headers, &etag) {
         return Ok((
@@ -140,7 +104,7 @@ async fn serve_epub(
             partial.headers_mut().insert(
                 header::CONTENT_RANGE,
                 header::HeaderValue::from_str(&format!("bytes {start}-{end}/{}", bytes.len()))
-                    .or_raise(|| ErrorKind::Render)?,
+                    .map_err(Error::render)?,
             );
             partial
         },
@@ -148,7 +112,7 @@ async fn serve_epub(
             let mut unsatisfiable = StatusCode::RANGE_NOT_SATISFIABLE.into_response();
             unsatisfiable.headers_mut().insert(
                 header::CONTENT_RANGE,
-                header::HeaderValue::from_str(&format!("bytes */{}", bytes.len())).or_raise(|| ErrorKind::Render)?,
+                header::HeaderValue::from_str(&format!("bytes */{}", bytes.len())).map_err(Error::render)?,
             );
             return Ok(unsatisfiable);
         },
@@ -157,16 +121,16 @@ async fn serve_epub(
     response_headers.insert(header::CONTENT_TYPE, header::HeaderValue::from_static("application/epub+zip"));
     response_headers.insert(
         header::CONTENT_DISPOSITION,
-        header::HeaderValue::from_str(&content_disposition(&filename)).or_raise(|| ErrorKind::Render)?,
+        header::HeaderValue::from_str(&content_disposition(&filename)).map_err(Error::render)?,
     );
-    response_headers.insert(header::ETAG, header::HeaderValue::from_str(&etag).or_raise(|| ErrorKind::Render)?);
+    response_headers.insert(header::ETAG, header::HeaderValue::from_str(&etag).map_err(Error::render)?);
     response_headers.insert(header::ACCEPT_RANGES, header::HeaderValue::from_static("bytes"));
     response_headers.insert(header::CACHE_CONTROL, header::HeaderValue::from_static("private, no-cache"));
     Ok(response)
 }
 
 /// Render (or fetch from the single-entry cache) the EPUB for a version.
-async fn rendered(state: &AppState, version: &Version, files: &[File]) -> std::result::Result<Bytes, WebError> {
+async fn rendered(state: &AppState, version: &Version, files: &[File]) -> Result<Bytes> {
     let cache_key = format!("{}-{}", version.hash, RENDERER_REV);
     if let Some((key, bytes)) = state.epub_cache.read().await.as_ref()
         && *key == cache_key
@@ -182,21 +146,21 @@ async fn rendered(state: &AppState, version: &Version, files: &[File]) -> std::r
             break;
         }
     }
-    let file = selected.ok_or_raise(|| ErrorKind::Unreadable)?;
+    let file = selected.ok_or(Error::Unreadable)?;
 
-    let compressed = state.library.read(&file.path).await.or_raise(|| ErrorKind::Storage)?;
-    let html = file.compression.decompress(&compressed).or_raise(|| ErrorKind::Storage)?;
+    let compressed = state.library.read(&file.path).await?;
+    let html = file.compression.decompress(&compressed)?;
     let metadata = version.metadata.clone();
     let renderer = Arc::clone(&state.epub);
     // Full-document parse + zip assembly: CPU-bound, off the async threads.
-    let bytes: Bytes = tokio::task::spawn_blocking(move || -> crate::error::Result<Vec<u8>> {
+    let bytes: Bytes = tokio::task::spawn_blocking(move || -> Result<Vec<u8>> {
         let chapters = Extractor::from_html(&html).chapters_xhtml();
         let mut buffer = Vec::new();
-        renderer.write(&EpubInput { metadata, chapters }, &mut buffer).or_raise(|| ErrorKind::Render)?;
+        renderer.write(&EpubInput { metadata, chapters }, &mut buffer).map_err(Error::render)?;
         Ok(buffer)
     })
     .await
-    .or_raise(|| ErrorKind::Render)??
+    .map_err(Error::render)??
     .into();
 
     *state.epub_cache.write().await = Some((cache_key, bytes.clone()));

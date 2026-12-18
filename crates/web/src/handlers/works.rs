@@ -1,25 +1,20 @@
 //! `GET /api/v1/works/{work_id}` — full detail for one work.
 
 use crate::dto::WorkDetail;
-use crate::error::{ErrorKind, WebError};
+use crate::error::{Error, Result};
 use crate::index::CACHE_CONTROL_REVALIDATE;
 use crate::state::AppState;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use exn::ResultExt;
 
-pub async fn detail(
-    State(state): State<AppState>,
-    Path(work_id): Path<u64>,
-    headers: HeaderMap,
-) -> std::result::Result<Response, WebError> {
-    let versions = state.cache.get_by_work_id(work_id).await.or_raise(|| ErrorKind::Cache)?;
+pub async fn detail(State(state): State<AppState>, Path(work_id): Path<u64>, headers: HeaderMap) -> Result<Response> {
+    let versions = state.cache.get_by_work_id(work_id).await?;
     if versions.is_empty() {
-        return Err(exn::Exn::new(ErrorKind::NotFound).into());
+        return Err(Error::NotFound);
     }
     let detail = WorkDetail::build(work_id, &versions)?;
-    let body = serde_json::to_vec(&detail).or_raise(|| ErrorKind::Index)?;
+    let body = serde_json::to_vec(&detail).map_err(Error::index)?;
     let etag = format!("\"{}\"", &blake3::hash(&body).to_hex()[..16]);
 
     let base = [

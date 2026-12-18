@@ -94,9 +94,9 @@ impl From<rawr_render::error::Error> for Error {
 }
 
 #[cfg(feature = "web")]
-impl From<rawr_web::error::Error> for Error {
-    fn from(e: rawr_web::error::Error) -> Self {
-        Self(miette::Report::new(ExnDiagnostic::from_frame(e.frame())))
+impl From<rawr_web::error::StartupError> for Error {
+    fn from(e: rawr_web::error::StartupError) -> Self {
+        Self(miette::Report::from_err(e))
     }
 }
 

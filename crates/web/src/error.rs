@@ -1,82 +1,110 @@
 //! Web Server Error Types
 //!
-//! This module provides structured errors using `exn` for automatic location
-//! tracking and error tree construction. See `ERRORS.md` for design rationale.
-//!
-//! TODO: Definitely going to refactor this later once I've written a few
-//!       more crates. Designing errors in Rust is **hard** and I don't want
-//!       to resort to anyhow+thiserror just because I don't want to deal with it.
+//! See `docs/ERRORS.md` for the conventions.
 
 use crate::dto::{ApiError, MAX_OBSERVATIONS_PER_REQUEST};
 use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use derive_more::{Display, Error};
+use std::error::Error as StdError;
 
-/// A web server error with automatic location tracking.
-pub type Error = exn::Exn<ErrorKind>;
+/// An erased cause, for the failures that map to one status whatever the cause.
+pub type BoxError = Box<dyn StdError + Send + Sync>;
 /// Result type alias for web server operations.
 pub type Result<T> = std::result::Result<T, Error>;
 
 /// Actionable error categories.
 ///
 /// These describe what the caller should *do*, not what went wrong internally.
-/// Each maps to an HTTP status; the mapping lives with the response layer.
-#[derive(Debug, Display, Error)]
-pub enum ErrorKind {
+/// Each maps to an HTTP status in [`Error::status`].
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
     /// The requested work/version is not in the library.
-    #[display("that work is not in your library")]
+    #[error("that work is not in your library")]
     NotFound,
     /// The version is known, but none of its files can be read.
-    #[display(
+    #[error(
         "none of this version's files can be read: they are missing from storage or use a compression format this build does not include"
     )]
     Unreadable,
     /// The request could not be understood.
-    #[display("the request could not be understood: {_0}")]
-    BadRequest(#[error(not(source))] &'static str),
+    #[error("the request could not be understood: {0}")]
+    BadRequest(&'static str),
     /// An uploaded file could not be read.
-    #[display("the upload could not be read: {_0}")]
-    Upload(#[error(not(source))] String),
+    #[error("the upload could not be read")]
+    Upload(#[source] axum::extract::multipart::MultipartError),
     /// The library index could not be built.
-    #[display("the library index could not be built")]
-    Index,
+    #[error("the library index could not be built")]
+    Index(#[source] Option<BoxError>),
     /// The library cache could not be queried.
-    #[display("the library cache could not be queried")]
-    Cache,
+    #[error("the library cache could not be queried")]
+    Cache(#[from] rawr_cache::error::Error),
     /// The work's file could not be read from storage.
-    #[display("the work's file could not be read from storage")]
-    Storage,
+    #[error("the work's file could not be read from storage")]
+    Storage(#[from] rawr_storage::error::Error),
+    /// The work's file was read, but could not be decompressed.
+    #[error("the work's file could not be decompressed")]
+    Decompress(#[from] rawr_compress::error::Error),
     /// The work could not be converted for download.
-    #[display("the work could not be converted for download")]
-    Render,
+    #[error("the work could not be converted for download")]
+    Render(#[source] BoxError),
     /// The read log could not be loaded or saved; check the file by hand.
-    #[display("the read log could not be loaded or saved")]
-    Reads,
+    #[error("the read log could not be loaded or saved")]
+    Reads(#[source] BoxError),
     /// The read to undo is not in the read log.
-    #[display("that read is not in the read log")]
+    #[error("that read is not in the read log")]
     ReadNotFound,
     /// The EPUB could not be written to the export target.
-    #[display("the EPUB could not be written to the export target")]
-    Export,
+    #[error("the EPUB could not be written to the export target")]
+    Export(#[source] BoxError),
     /// The request holds more observations than one request may.
-    #[display("one request can hold at most {MAX_OBSERVATIONS_PER_REQUEST} observations; send smaller batches")]
+    #[error("one request can hold at most {MAX_OBSERVATIONS_PER_REQUEST} observations; send smaller batches")]
     TooManyObservations,
     /// The stats database could not be written.
-    #[display("the stats database could not be written")]
-    Stats,
+    #[error("the stats database could not be written")]
+    Stats(#[source] BoxError),
 }
 
-impl ErrorKind {
-    /// HTTP status this kind maps to.
+impl Error {
+    pub(crate) fn index(source: impl Into<BoxError>) -> Self {
+        Self::Index(Some(source.into()))
+    }
+
+    pub(crate) fn render(source: impl Into<BoxError>) -> Self {
+        Self::Render(source.into())
+    }
+
+    pub(crate) fn reads(source: impl Into<BoxError>) -> Self {
+        Self::Reads(source.into())
+    }
+
+    pub(crate) fn export(source: impl Into<BoxError>) -> Self {
+        Self::Export(source.into())
+    }
+
+    pub(crate) fn stats(source: impl Into<BoxError>) -> Self {
+        Self::Stats(source.into())
+    }
+
+    /// HTTP status this error maps to.
     pub fn status(&self) -> StatusCode {
+        use rawr_storage::error::Error as StorageError;
         match self {
             Self::NotFound | Self::Unreadable | Self::ReadNotFound => StatusCode::NOT_FOUND,
             Self::BadRequest(_) => StatusCode::BAD_REQUEST,
             Self::TooManyObservations => StatusCode::PAYLOAD_TOO_LARGE,
             Self::Upload(_) => StatusCode::UNPROCESSABLE_ENTITY,
-            Self::Index | Self::Cache | Self::Render | Self::Reads | Self::Stats => StatusCode::INTERNAL_SERVER_ERROR,
-            Self::Storage | Self::Export => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Storage(StorageError::NotFound(_)) => StatusCode::NOT_FOUND,
+            Self::Storage(StorageError::Network(_) | StorageError::BackendError(_)) | Self::Export(_) => {
+                StatusCode::SERVICE_UNAVAILABLE
+            },
+            Self::Storage(_)
+            | Self::Decompress(_)
+            | Self::Index(_)
+            | Self::Cache(_)
+            | Self::Render(_)
+            | Self::Reads(_)
+            | Self::Stats(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
 
@@ -87,57 +115,58 @@ impl ErrorKind {
             Self::Unreadable => "unreadable",
             Self::BadRequest(_) => "bad_request",
             Self::Upload(_) => "upload",
-            Self::Index => "index",
-            Self::Cache => "cache",
-            Self::Storage => "storage",
-            Self::Render => "render",
-            Self::Reads => "reads",
+            Self::Index(_) => "index",
+            Self::Cache(_) => "cache",
+            Self::Storage(_) => "storage",
+            Self::Decompress(_) => "decompress",
+            Self::Render(_) => "render",
+            Self::Reads(_) => "reads",
             Self::ReadNotFound => "read_not_found",
-            Self::Export => "export",
+            Self::Export(_) => "export",
             Self::TooManyObservations => "too_many_observations",
-            Self::Stats => "stats",
+            Self::Stats(_) => "stats",
         }
     }
 }
 
-/// Newtype so `IntoResponse` can be implemented (orphan rules forbid it
-/// on `Exn<ErrorKind>` directly). Handlers return `Result<_, WebError>`
-/// and `?` converts through `From<Error>`.
-pub struct WebError(pub Error);
-
-impl From<Error> for WebError {
-    fn from(error: Error) -> Self {
-        Self(error)
-    }
+/// A failure while the server starts, before it accepts a request.
+#[derive(Debug, thiserror::Error)]
+pub enum StartupError {
+    #[error("could not set up the library from the config")]
+    App(#[from] rawr_app::error::Error),
+    #[error("no {0} target is configured")]
+    NoTarget(&'static str),
+    #[error("`library.reads` is not a valid path")]
+    ReadsPath(#[source] rawr_storage::error::Error),
+    #[error("could not open the stats database")]
+    Stats(#[from] rawr_stats::error::Error),
 }
 
-impl IntoResponse for WebError {
+/// Each error in the chain, outermost first.
+pub fn chain<'a>(error: &'a (dyn StdError + 'static)) -> impl Iterator<Item = &'a (dyn StdError + 'static)> {
+    std::iter::successors(Some(error), |e| (*e).source())
+}
+
+/// The chain on one line, for logs and per-file outcomes.
+pub fn one_line(error: &(dyn StdError + 'static)) -> String {
+    chain(error).map(ToString::to_string).collect::<Vec<_>>().join(": ")
+}
+
+impl IntoResponse for Error {
     fn into_response(self) -> Response {
-        let kind = &*self.0;
-        let status = kind.status();
-        let mut chain = Vec::new();
-        collect_chain(self.0.frame(), &mut chain);
+        let status = self.status();
         if status.is_server_error() {
-            tracing::error!(status = %status, error = %kind, chain = ?chain, "request failed");
+            tracing::error!(status = %status, error = %one_line(&self), "request failed");
         } else {
-            tracing::warn!(status = %status, error = %kind, "request rejected");
+            tracing::warn!(status = %status, error = %one_line(&self), "request rejected");
         }
         let body = ApiError {
-            kind: kind.slug().to_string(),
+            kind: self.slug().to_string(),
             status: status.as_u16(),
-            message: kind.to_string(),
-            chain,
+            message: self.to_string(),
+            chain: chain(&self).skip(1).map(ToString::to_string).collect(),
         };
         (status, Json(body)).into_response()
-    }
-}
-
-/// Flatten an exn frame tree, outermost cause first (preorder; the root
-/// frame's own message is already the response `message`).
-fn collect_chain(frame: &exn::Frame, out: &mut Vec<String>) {
-    for child in frame.children() {
-        out.push(child.error().to_string());
-        collect_chain(child, out);
     }
 }
 

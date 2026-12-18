@@ -11,11 +11,10 @@ pub mod versions;
 pub mod works;
 
 use crate::dto::ApiMeta;
-use crate::error::{ErrorKind, WebError};
+use crate::error::Result;
 use crate::state::AppState;
 use axum::Json;
 use axum::extract::State;
-use exn::ResultExt;
 use time::UtcDateTime;
 
 /// Liveness only — no DB touch, for systemd/proxy health checks.
@@ -28,9 +27,9 @@ pub async fn health() -> &'static str {
 /// Runs the cheap token query plus a work count; the `snapshot` field is
 /// filled from the built index only when it is still fresh, so this never
 /// triggers a rebuild.
-pub async fn meta(State(state): State<AppState>) -> std::result::Result<Json<ApiMeta>, WebError> {
-    let token = state.cache.snapshot_token(&state.target).await.or_raise(|| ErrorKind::Cache)?;
-    let works = state.cache.count_works().await.or_raise(|| ErrorKind::Cache)?;
+pub async fn meta(State(state): State<AppState>) -> Result<Json<ApiMeta>> {
+    let token = state.cache.snapshot_token(&state.target).await?;
+    let works = state.cache.count_works().await?;
     let snapshot = match state.index.peek().await {
         Some(cached) if cached.token == token => cached.snapshot.clone(),
         _ => String::new(),

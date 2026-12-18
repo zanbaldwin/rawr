@@ -5,10 +5,9 @@
 //! the serialised payload.
 
 use crate::dto::VersionKeys;
-use crate::error::{ErrorKind, Result};
+use crate::error::{Error, Result};
 use crate::index::Encoding;
 use axum::body::Bytes;
-use exn::ResultExt;
 use rawr_cache::{Repository, SnapshotToken};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -53,7 +52,7 @@ impl VersionsCache {
     }
 
     pub async fn current(&self, cache: &Repository, target: &str) -> Result<Arc<CachedVersions>> {
-        let token = cache.snapshot_token(target).await.or_raise(|| ErrorKind::Cache)?;
+        let token = cache.snapshot_token(target).await?;
         let generation = self.generation.load(Ordering::Relaxed);
         if let Some(cached) = self.fresh(token, generation).await {
             return Ok(cached);
@@ -75,15 +74,15 @@ impl VersionsCache {
 }
 
 async fn build(cache: &Repository, target: &str, token: SnapshotToken, generation: u64) -> Result<CachedVersions> {
-    let keys = cache.list_version_keys_for_target(target).await.or_raise(|| ErrorKind::Cache)?;
+    let keys = cache.list_version_keys_for_target(target).await?;
     tokio::task::spawn_blocking(move || -> Result<CachedVersions> {
         let mut dto = VersionKeys::build(&keys)?;
-        let unsalted = serde_json::to_vec(&dto).or_raise(|| ErrorKind::Index)?;
+        let unsalted = serde_json::to_vec(&dto).map_err(Error::index)?;
         let snapshot = blake3::hash(&unsalted).to_hex()[..16].to_string();
         dto.snapshot = snapshot.clone();
-        let identity = serde_json::to_vec(&dto).or_raise(|| ErrorKind::Index)?;
-        let gzip = Encoding::Gzip.compress(&identity).or_raise(|| ErrorKind::Index)?;
-        let brotli = Encoding::Brotli.compress(&identity).or_raise(|| ErrorKind::Index)?;
+        let identity = serde_json::to_vec(&dto).map_err(Error::index)?;
+        let gzip = Encoding::Gzip.compress(&identity).map_err(Error::index)?;
+        let brotli = Encoding::Brotli.compress(&identity).map_err(Error::index)?;
         Ok(CachedVersions {
             snapshot,
             token,
@@ -94,5 +93,5 @@ async fn build(cache: &Repository, target: &str, token: SnapshotToken, generatio
         })
     })
     .await
-    .or_raise(|| ErrorKind::Index)?
+    .map_err(Error::index)?
 }

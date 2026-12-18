@@ -6,7 +6,7 @@
 //! always 200 with per-file outcomes once the request itself parsed.
 
 use crate::dto::{UploadOutcome, UploadResponse, UploadResult, UploadSummary, UploadedWork};
-use crate::error::{ErrorKind, WebError};
+use crate::error::{Error, Result};
 use crate::state::AppState;
 use axum::Json;
 use axum::extract::{Multipart, State};
@@ -18,10 +18,7 @@ use rawr_storage::file::{FileInfo, Processed};
 use tokio_util::compat::TokioAsyncReadCompatExt;
 use tokio_util::io::StreamReader;
 
-pub async fn upload(
-    State(state): State<AppState>,
-    mut multipart: Multipart,
-) -> std::result::Result<Json<UploadResponse>, WebError> {
+pub async fn upload(State(state): State<AppState>, mut multipart: Multipart) -> Result<Json<UploadResponse>> {
     let mut results = Vec::new();
     let mut summary = UploadSummary::default();
 
@@ -29,7 +26,7 @@ pub async fn upload(
         let field = match multipart.next_field().await {
             Ok(Some(field)) => field,
             Ok(None) => break,
-            Err(error) => return Err(exn::Exn::new(ErrorKind::Upload(error.to_string())).into()),
+            Err(error) => return Err(Error::Upload(error)),
         };
         // Plain form values (no filename) are not uploads — skip them.
         let Some(filename) = field.file_name().map(str::to_string) else {
@@ -67,7 +64,7 @@ pub async fn upload(
     }
 
     if results.is_empty() {
-        return Err(exn::Exn::new(ErrorKind::BadRequest("no files in the upload")).into());
+        return Err(Error::BadRequest("no files in the upload"));
     }
 
     let changed = summary.added + summary.upgraded + summary.outdated > 0;

@@ -9,7 +9,7 @@
 //! anything bumps the index generation, so the next sync rebuilds.
 
 use crate::dto::ScanStatusDto;
-use crate::error::WebError;
+use crate::error::Result;
 use crate::state::AppState;
 use axum::Json;
 use axum::extract::State;
@@ -75,9 +75,7 @@ pub async fn status(State(state): State<AppState>) -> Json<ScanStatusDto> {
     Json(state.scan.status())
 }
 
-pub async fn trigger(
-    State(state): State<AppState>,
-) -> std::result::Result<(StatusCode, Json<ScanStatusDto>), WebError> {
+pub async fn trigger(State(state): State<AppState>) -> Result<(StatusCode, Json<ScanStatusDto>)> {
     if !state.scan.try_start() {
         return Ok((StatusCode::OK, Json(state.scan.status())));
     }

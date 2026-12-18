@@ -7,28 +7,27 @@
 //! never rebuilds it.
 
 use crate::dto::{ReadEventDto, ReadLogDto};
-use crate::error::{ErrorKind, WebError};
+use crate::error::{Error, Result};
 use crate::index::CACHE_CONTROL_REVALIDATE;
 use crate::state::AppState;
 use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use exn::ResultExt;
 use rawr_reads::ReadLog;
 
-async fn load(state: &AppState) -> crate::error::Result<ReadLog> {
-    ReadLog::load(&state.reads, &state.reads_path).await.or_raise(|| ErrorKind::Reads)
+async fn load(state: &AppState) -> Result<ReadLog> {
+    ReadLog::load(&state.reads, &state.reads_path).await.map_err(Error::reads)
 }
 
-async fn save(state: &AppState, log: &ReadLog) -> crate::error::Result<()> {
-    log.save(&state.reads, &state.reads_path).await.or_raise(|| ErrorKind::Reads)
+async fn save(state: &AppState, log: &ReadLog) -> Result<()> {
+    log.save(&state.reads, &state.reads_path).await.map_err(Error::reads)
 }
 
 /// `GET` — the whole log, with an ETag so an unchanged log costs a 304.
-pub async fn list(State(state): State<AppState>, headers: HeaderMap) -> std::result::Result<Response, WebError> {
+pub async fn list(State(state): State<AppState>, headers: HeaderMap) -> Result<Response> {
     let log = load(&state).await?;
-    let body = serde_json::to_vec(&ReadLogDto::build(&log)?).or_raise(|| ErrorKind::Reads)?;
+    let body = serde_json::to_vec(&ReadLogDto::build(&log)?).map_err(Error::reads)?;
     let etag = format!("\"{}\"", &blake3::hash(&body).to_hex()[..16]);
 
     let base = [
@@ -53,7 +52,7 @@ pub async fn list(State(state): State<AppState>, headers: HeaderMap) -> std::res
 pub async fn record(
     State(state): State<AppState>,
     Json(event): Json<ReadEventDto>,
-) -> std::result::Result<(StatusCode, Json<ReadEventDto>), WebError> {
+) -> Result<(StatusCode, Json<ReadEventDto>)> {
     let entry = event.to_entry()?;
     let _guard = state.reads_lock.lock().await;
     let mut log = load(&state).await?;
@@ -63,15 +62,12 @@ pub async fn record(
 }
 
 /// `DELETE` — remove the last event equal to the one given (undo).
-pub async fn undo(
-    State(state): State<AppState>,
-    Json(event): Json<ReadEventDto>,
-) -> std::result::Result<StatusCode, WebError> {
+pub async fn undo(State(state): State<AppState>, Json(event): Json<ReadEventDto>) -> Result<StatusCode> {
     let entry = event.to_entry()?;
     let _guard = state.reads_lock.lock().await;
     let mut log = load(&state).await?;
     if !log.remove_last(&entry) {
-        return Err(exn::Exn::new(ErrorKind::ReadNotFound).into());
+        return Err(Error::ReadNotFound);
     }
     save(&state, &log).await?;
     Ok(StatusCode::NO_CONTENT)

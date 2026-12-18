@@ -21,7 +21,6 @@ clap = "^4.6"
 console = "^0.16.8"
 crc32fast = "^1.5"
 csv = "^1.4"
-derive_more = "^2.1"
 dialoguer = { version = "^0.12.1", default-features = false }
 directories = "^6.0"
 exn = "^0.4.0"

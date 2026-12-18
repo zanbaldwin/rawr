@@ -33,7 +33,7 @@ impl<'a> Piece<'a> {
     /// A styled piece that is never truncated.
     pub fn fixed(text: impl Into<Cow<'a, str>>, style: impl Borrow<Style>) -> Self {
         Self {
-            text: text.into(),
+            text: without_controls(text.into()),
             style: style.borrow().clone(),
             flex: Flexibility::Fixed,
         }
@@ -43,7 +43,7 @@ impl<'a> Piece<'a> {
     /// display columns.
     pub fn flex(text: impl Into<Cow<'a, str>>, style: impl Borrow<Style>, min_width: usize) -> Self {
         Self {
-            text: text.into(),
+            text: without_controls(text.into()),
             style: style.borrow().clone(),
             flex: Flexibility::Truncatable(min_width),
         }
@@ -57,7 +57,7 @@ impl<'a> Piece<'a> {
     /// An unstyled piece that is never truncated.
     pub fn plain(text: impl Into<Cow<'a, str>>) -> Self {
         Self {
-            text: text.into(),
+            text: without_controls(text.into()),
             style: Style::new(),
             flex: Flexibility::Fixed,
         }
@@ -67,6 +67,17 @@ impl<'a> Piece<'a> {
     /// `console` crate.
     pub(crate) fn width(&self) -> usize {
         console::measure_text_width(&self.text)
+    }
+}
+
+/// Replaces each control character with U+FFFD. Pieces often hold text from
+/// files (titles, paths, error messages), and an escape sequence in that text
+/// would otherwise reach the terminal.
+fn without_controls(text: Cow<'_, str>) -> Cow<'_, str> {
+    if text.chars().any(char::is_control) {
+        Cow::Owned(text.chars().map(|c| if c.is_control() { '\u{FFFD}' } else { c }).collect())
+    } else {
+        text
     }
 }
 
@@ -127,6 +138,13 @@ impl<'a> Render<'a> for Piece<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn control_characters_are_replaced() {
+        let piece = Piece::plain("title\u{1b}]52;c;aGk=\u{7}\nend");
+        assert_eq!(piece.text, "title\u{FFFD}]52;c;aGk=\u{FFFD}\u{FFFD}end");
+        assert!(matches!(Piece::plain("plain text").text, Cow::Borrowed(_)));
+    }
 
     #[test]
     fn plain_creates_fixed_piece_with_default_style() {

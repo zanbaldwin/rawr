@@ -122,6 +122,7 @@ rawr-render = { workspace = true, optional = true }
 rawr-storage = { workspace = true }
 rawr-web = { workspace = true, optional = true }
 similar = { workspace = true }
+thiserror = { workspace = true }
 tikv-jemallocator = { workspace = true }
 time = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "fs"] }

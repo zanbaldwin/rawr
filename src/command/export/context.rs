@@ -53,16 +53,8 @@ impl<'a> ExportContext<'a> {
         let path_generator = rawr_app::export_path_generator(&ctx.config).into_diagnostic()?;
 
         Ok(Self {
-            load: ctx.get_backend_by_purpose(BackendPurpose::Import).await?.ok_or_else(|| {
-                miette::miette!(
-                    "No import target configured. Define one in your config file under `library.targets.import`."
-                )
-            })?,
-            save: ctx.get_backend_by_purpose(BackendPurpose::Export).await?.ok_or_else(|| {
-                miette::miette!(
-                    "No export target configured. Define one in your config file under `library.targets.export`."
-                )
-            })?,
+            load: ctx.require_backend(BackendPurpose::Import).await?,
+            save: ctx.require_backend(BackendPurpose::Export).await?,
             cache: Arc::new(ctx.cache.clone()),
             styles: rawr_app::styles_for(&ctx.config, format).into_diagnostic()?,
             path_generator,

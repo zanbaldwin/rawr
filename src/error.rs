@@ -16,7 +16,31 @@ pub(crate) fn one_line(error: &(dyn Error + 'static)) -> String {
     chain(error).map(ToString::to_string).collect::<Vec<_>>().join(": ")
 }
 
+/// A command needs a storage target that the config does not define.
+#[derive(Debug, thiserror::Error, miette::Diagnostic)]
+#[error("no {purpose} target is configured")]
+#[diagnostic(
+    code(rawr::config::no_target),
+    help("define one in your config file under `library.targets.{purpose}`")
+)]
+pub(crate) struct NoTarget {
+    pub(crate) purpose: &'static str,
+}
+
 /// The summary error for a batch command in which some files failed.
 pub(crate) fn batch_failed(count: u64, operation: &str) -> miette::Report {
     miette::miette!("{count} file(s) failed during {operation}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_target_keeps_its_code_and_help() {
+        let report: miette::Report = NoTarget { purpose: "export" }.into();
+        assert_eq!(report.to_string(), "no export target is configured");
+        assert_eq!(report.code().unwrap().to_string(), "rawr::config::no_target");
+        assert_eq!(report.help().unwrap().to_string(), "define one in your config file under `library.targets.export`");
+    }
 }

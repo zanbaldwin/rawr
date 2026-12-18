@@ -1,5 +1,5 @@
 use crate::cli::Cli;
-use crate::error::Result;
+use crate::error::{NoTarget, Result};
 use miette::IntoDiagnostic;
 use rawr_cache::{Database, Repository};
 use rawr_compress::Compression;
@@ -48,6 +48,16 @@ impl AppContext {
 impl AppContext {
     pub(crate) async fn get_backend_by_purpose(&self, purpose: BackendPurpose) -> Result<Option<BackendHandle>> {
         rawr_app::backend_by_purpose(&self.config, purpose, self.dry_run).await.into_diagnostic()
+    }
+
+    pub(crate) async fn require_backend(&self, purpose: BackendPurpose) -> Result<BackendHandle> {
+        let name = match purpose {
+            BackendPurpose::Import => "import",
+            BackendPurpose::Export => "export",
+            BackendPurpose::Reads => "reads",
+            BackendPurpose::Trash => "trash",
+        };
+        self.get_backend_by_purpose(purpose).await?.ok_or_else(|| NoTarget { purpose: name }.into())
     }
 
     pub(crate) async fn get_backend_by_name(&self, name: impl AsRef<str>) -> Result<BackendHandle> {

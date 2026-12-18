@@ -63,11 +63,7 @@ impl Command for ImportCommand {
         };
 
         let lib_ctx = ctx.get_library_context(compression).await?;
-        let import_backend = ctx.get_backend_by_purpose(BackendPurpose::Import).await?.ok_or_else(|| {
-            miette::miette!(
-                "No import target configured. Define one in your config file under `library.targets.import`."
-            )
-        })?;
+        let import_backend = ctx.require_backend(BackendPurpose::Import).await?;
         let source_path = match &self.path {
             Some(path) => path.clone(),
             None => UserDirs::new().and_then(|dirs| dirs.download_dir().map(|p| p.to_path_buf())).ok_or_else(|| {

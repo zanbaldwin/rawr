@@ -25,11 +25,7 @@ use std::sync::Arc;
 pub(crate) struct ScanCommand {}
 impl Command for ScanCommand {
     async fn execute(&self, ctx: &mut AppContext) -> Result<ExitCode> {
-        let import_backend = ctx.get_backend_by_purpose(BackendPurpose::Import).await?.ok_or_else(|| {
-            miette::miette!(
-                "No import target configured. Define one in your config file under `library.targets.import`."
-            )
-        })?;
+        let import_backend = ctx.require_backend(BackendPurpose::Import).await?;
         let backend: BackendHandle = Arc::new(HtmlOnlyBackend::new(import_backend));
         let mut stream = pin!(scan(&backend, &ctx.cache, None::<&str>).into_diagnostic()?);
 

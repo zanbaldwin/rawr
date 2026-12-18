@@ -2887,6 +2887,7 @@ dependencies = [
  "rawr-web",
  "similar",
  "tempfile",
+ "thiserror",
  "tikv-jemallocator",
  "time",
  "tokio",

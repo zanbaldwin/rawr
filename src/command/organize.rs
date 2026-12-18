@@ -38,11 +38,7 @@ impl Command for OrganizeCommand {
             Preference::NotSpecified => None,
         };
 
-        let import_backend = ctx.get_backend_by_purpose(BackendPurpose::Import).await?.ok_or_else(|| {
-            miette::miette!(
-                "No import target configured. Define one in your config file under `library.targets.import`."
-            )
-        })?;
+        let import_backend = ctx.require_backend(BackendPurpose::Import).await?;
 
         let lib_ctx = ctx.get_library_context(compression).await?;
         let mut stream = pin!(organize(&import_backend, &ctx.cache, lib_ctx));

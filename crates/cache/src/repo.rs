@@ -4,10 +4,9 @@
 //! no point keeping a version if there's no physical file to extract it from
 //! (unless for historical record keeping).
 
-use crate::error::{ErrorKind, Result};
+use crate::error::{Error, Result};
 use crate::models::{FileRow, FullJoinRow, LeftJoinRow, VersionRow};
 use crate::{Database, File, Version};
-use exn::ResultExt;
 use rawr_compress::Compression;
 use rawr_storage::TryValidatePath;
 use sqlx::SqlitePool;
@@ -194,7 +193,7 @@ impl Repository {
     /// version with the same content hash already exists, it is reused; if a
     /// file at the same (target, path) exists, it is replaced).
     ///
-    /// Returns [`ErrorKind::Constraint`] if the file's content hash does not
+    /// Returns [`Error::Constraint`] if the file's content hash does not
     /// match the version's content hash.
     #[instrument(skip_all, fields(
         target = file.target,
@@ -205,14 +204,14 @@ impl Repository {
     ))]
     pub async fn upsert(&self, file: &File, version: &Version) -> Result<()> {
         if file.content_hash != version.hash {
-            exn::bail!(ErrorKind::Constraint);
+            return Err(Error::Constraint);
         }
         if self.dry_run {
             return Ok(());
         }
         let version_row = VersionRow::try_from(version)?;
         let file_row = FileRow::try_from(file)?;
-        let mut tx = self.pool.begin().await.or_raise(|| ErrorKind::Database)?;
+        let mut tx = self.pool.begin().await?;
         sqlx::query(include_str!("../queries/upsert_version.sql"))
             .bind(version_row.content_hash)
             .bind(version_row.content_crc32)
@@ -234,8 +233,7 @@ impl Repository {
             .bind(version_row.tags)
             .bind(version_row.extracted_at)
             .execute(&mut *tx)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         sqlx::query(include_str!("../queries/upsert_file.sql"))
             .bind(file_row.target)
             .bind(file_row.path)
@@ -245,9 +243,8 @@ impl Repository {
             .bind(file_row.content_hash)
             .bind(file_row.discovered_at)
             .execute(&mut *tx)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
-        tx.commit().await.or_raise(|| ErrorKind::Database)?;
+            .await?;
+        tx.commit().await?;
         Ok(())
     }
 
@@ -264,24 +261,22 @@ impl Repository {
         target: impl AsRef<str>,
         path: impl TryValidatePath,
     ) -> Result<Option<FileResult>> {
-        let path = path.try_validate().or_raise(|| ErrorKind::InvalidData("path"))?;
+        let path = path.try_validate().map_err(|e| Error::invalid_data("path", e))?;
         let row: Option<FullJoinRow> = sqlx::query_as(include_str!("../queries/get_by_target_path.sql"))
             .bind(target.as_ref())
             .bind(path.as_str())
             .fetch_optional(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         row.map(|r| r.try_into()).transpose()
     }
 
     /// Look up all file records matching a relative path, regardless of target.
     pub async fn get_by_path_across_targets(&self, path: impl TryValidatePath) -> Result<Vec<FileResult>> {
-        let path = path.try_validate().or_raise(|| ErrorKind::InvalidData("path"))?;
+        let path = path.try_validate().map_err(|e| Error::invalid_data("path", e))?;
         let row: Vec<FullJoinRow> = sqlx::query_as(include_str!("../queries/get_by_path_across_targets.sql"))
             .bind(path.as_str())
             .fetch_all(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         row.into_iter().map(|r| r.try_into()).collect::<Result<Vec<_>>>()
     }
 
@@ -301,8 +296,7 @@ impl Repository {
             .bind(target.as_ref())
             .bind(file_hash.as_ref())
             .fetch_all(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         readable_full(rows).into_iter().map(|r| r.try_into()).collect()
     }
 
@@ -317,8 +311,7 @@ impl Repository {
         let rows: Vec<FullJoinRow> = sqlx::query_as(include_str!("../queries/get_by_file_hash_across_targets.sql"))
             .bind(file_hash.as_ref())
             .fetch_all(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         readable_full(rows).into_iter().map(|r| r.try_into()).collect()
     }
 
@@ -332,8 +325,7 @@ impl Repository {
         let rows: Vec<LeftJoinRow> = sqlx::query_as(include_str!("../queries/get_by_content_hash.sql"))
             .bind(content_hash)
             .fetch_all(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         if rows.is_empty() {
             return Ok(None);
         }
@@ -349,12 +341,9 @@ impl Repository {
     ///
     /// Results are sorted by the version comparison algorithm (best/newest first).
     pub async fn get_by_work_id(&self, work_id: u64) -> Result<Vec<VersionResult>> {
-        let work_id = i64::try_from(work_id).or_raise(|| ErrorKind::InvalidData("work id"))?;
-        let rows: Vec<LeftJoinRow> = sqlx::query_as(include_str!("../queries/get_by_work_id.sql"))
-            .bind(work_id)
-            .fetch_all(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+        let work_id = i64::try_from(work_id).map_err(|e| Error::invalid_data("work id", e))?;
+        let rows: Vec<LeftJoinRow> =
+            sqlx::query_as(include_str!("../queries/get_by_work_id.sql")).bind(work_id).fetch_all(&self.pool).await?;
         let pairs = readable_left(rows).into_iter().map(|r| r.try_into());
         let mut map = group_by_version(pairs)?;
         sort_best_first(&mut map);
@@ -381,10 +370,8 @@ impl Repository {
     /// A "target" is a named storage location (e.g., `"local"`, `"s3-backup"`)
     /// under which files are tracked.
     pub async fn list_scanned_targets(&self) -> Result<Vec<String>> {
-        let targets: Vec<String> = sqlx::query_scalar(include_str!("../queries/list_scanned_targets.sql"))
-            .fetch_all(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+        let targets: Vec<String> =
+            sqlx::query_scalar(include_str!("../queries/list_scanned_targets.sql")).fetch_all(&self.pool).await?;
         Ok(targets)
     }
 
@@ -396,8 +383,7 @@ impl Repository {
         let rows: Vec<FullJoinRow> = sqlx::query_as(include_str!("../queries/list_versions_for_target.sql"))
             .bind(target.as_ref())
             .fetch_all(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         let pairs = readable_full(rows).into_iter().map(|r| r.try_into());
         group_by_version(pairs)
     }
@@ -408,15 +394,14 @@ impl Repository {
     /// Within each work, versions are sorted best-first using `Version::partial_cmp`.
     /// Each version includes all files referencing it in the target.
     pub async fn list_recent_works_for_target(&self, target: impl AsRef<str>, limit: usize) -> Result<Vec<WorkResult>> {
-        let limit = i64::try_from(limit).or_raise(|| ErrorKind::InvalidData("limit"))?;
+        let limit = i64::try_from(limit).map_err(|e| Error::invalid_data("limit", e))?;
         let target = target.as_ref();
         let rows: Vec<FullJoinRow> = sqlx::query_as(include_str!("../queries/list_recent_works_for_target.sql"))
             .bind(target)
             .bind(limit)
             .bind(target)
             .fetch_all(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         let pairs = readable_full(rows).into_iter().map(|r| r.try_into());
         group_by_work(pairs)
     }
@@ -431,8 +416,7 @@ impl Repository {
         let rows: Vec<FullJoinRow> = sqlx::query_as(include_str!("../queries/list_versions_for_target.sql"))
             .bind(target.as_ref())
             .fetch_all(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         let pairs = readable_full(rows).into_iter().map(|r| r.try_into());
         group_by_work(pairs)
     }
@@ -445,8 +429,7 @@ impl Repository {
         let row: (i64, i64, i64, i64, i64) = sqlx::query_as(include_str!("../queries/snapshot_token.sql"))
             .bind(target.as_ref())
             .fetch_one(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         Ok(SnapshotToken {
             file_count: row.0,
             latest_discovered_at: row.1,
@@ -462,8 +445,7 @@ impl Repository {
         let row: (i64, i64) = sqlx::query_as(include_str!("../queries/storage_sizes.sql"))
             .bind(target.as_ref())
             .fetch_one(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         Ok((u64::try_from(row.0).unwrap_or(0), u64::try_from(row.1).unwrap_or(0)))
     }
 
@@ -474,8 +456,7 @@ impl Repository {
         let rows: Vec<FullJoinRow> = sqlx::query_as(include_str!("../queries/list_files_for_target.sql"))
             .bind(target.as_ref())
             .fetch_all(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         readable_full(rows).into_iter().map(|r| r.try_into()).collect()
     }
 
@@ -487,8 +468,7 @@ impl Repository {
         let paths: Vec<String> = sqlx::query_scalar(include_str!("../queries/list_all_paths_for_target.sql"))
             .bind(target.as_ref())
             .fetch_all(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         Ok(paths)
     }
 
@@ -497,12 +477,9 @@ impl Repository {
     /// Useful for showing a picker of recent works.
     // TODO: Make a distinction between most recent discovered files and most recent imported files.
     pub async fn list_recent_files(&self, limit: usize) -> Result<Vec<FileResult>> {
-        let limit = i64::try_from(limit).or_raise(|| ErrorKind::InvalidData("limit"))?;
-        let rows: Vec<FullJoinRow> = sqlx::query_as(include_str!("../queries/list_recent_files.sql"))
-            .bind(limit)
-            .fetch_all(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+        let limit = i64::try_from(limit).map_err(|e| Error::invalid_data("limit", e))?;
+        let rows: Vec<FullJoinRow> =
+            sqlx::query_as(include_str!("../queries/list_recent_files.sql")).bind(limit).fetch_all(&self.pool).await?;
         readable_full(rows).into_iter().map(|r| r.try_into()).collect::<Result<Vec<_>>>()
     }
 
@@ -510,13 +487,11 @@ impl Repository {
     ///
     /// Useful for iterating over all works in the library.
     pub async fn list_all_work_ids(&self) -> Result<Vec<u64>> {
-        let ids: Vec<i64> = sqlx::query_scalar(include_str!("../queries/list_all_work_ids.sql"))
-            .fetch_all(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+        let ids: Vec<i64> =
+            sqlx::query_scalar(include_str!("../queries/list_all_work_ids.sql")).fetch_all(&self.pool).await?;
         let ids = ids
             .into_iter()
-            .map(|id| u64::try_from(id).or_raise(|| ErrorKind::InvalidData("work id")))
+            .map(|id| u64::try_from(id).map_err(|e| Error::invalid_data("work id", e)))
             .collect::<Result<Vec<u64>>>()?;
         Ok(ids)
     }
@@ -526,11 +501,10 @@ impl Repository {
         let ids: Vec<i64> = sqlx::query_scalar(include_str!("../queries/list_all_work_ids_for_target.sql"))
             .bind(target.as_ref())
             .fetch_all(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         let ids = ids
             .into_iter()
-            .map(|id| u64::try_from(id).or_raise(|| ErrorKind::InvalidData("work id")))
+            .map(|id| u64::try_from(id).map_err(|e| Error::invalid_data("work id", e)))
             .collect::<Result<Vec<u64>>>()?;
         Ok(ids)
     }
@@ -541,14 +515,13 @@ impl Repository {
         let rows: Vec<(i64, i64, i64)> = sqlx::query_as(include_str!("../queries/list_version_keys_for_target.sql"))
             .bind(target.as_ref())
             .fetch_all(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         rows.into_iter()
             .map(|(work_id, chapters, words)| {
                 Ok((
-                    u64::try_from(work_id).or_raise(|| ErrorKind::InvalidData("work id"))?,
-                    u32::try_from(chapters).or_raise(|| ErrorKind::InvalidData("chapters written"))?,
-                    u64::try_from(words).or_raise(|| ErrorKind::InvalidData("words"))?,
+                    u64::try_from(work_id).map_err(|e| Error::invalid_data("work id", e))?,
+                    u32::try_from(chapters).map_err(|e| Error::invalid_data("chapters written", e))?,
+                    u64::try_from(words).map_err(|e| Error::invalid_data("words", e))?,
                 ))
             })
             .collect()
@@ -571,8 +544,8 @@ impl Repository {
         new_path: impl TryValidatePath,
         new_compression: Compression,
     ) -> Result<bool> {
-        let old_path = old_path.try_validate().or_raise(|| ErrorKind::InvalidData("path"))?;
-        let new_path = new_path.try_validate().or_raise(|| ErrorKind::InvalidData("path"))?;
+        let old_path = old_path.try_validate().map_err(|e| Error::invalid_data("path", e))?;
+        let new_path = new_path.try_validate().map_err(|e| Error::invalid_data("path", e))?;
         if self.dry_run {
             return Ok(true);
         }
@@ -582,8 +555,7 @@ impl Repository {
             .bind(target.as_ref())
             .bind(old_path.as_str())
             .execute(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         Ok(result.rows_affected() > 0)
     }
 
@@ -623,13 +595,12 @@ impl Repository {
     /// Check if a file record exists at the given target and path, without
     /// fetching the full row.
     pub async fn target_path_exists(&self, target: impl AsRef<str>, path: impl TryValidatePath) -> Result<bool> {
-        let path = path.try_validate().or_raise(|| ErrorKind::InvalidData("path"))?;
+        let path = path.try_validate().map_err(|e| Error::invalid_data("path", e))?;
         let row: (i64,) = sqlx::query_as(include_str!("../queries/target_path_exists.sql"))
             .bind(target.as_ref())
             .bind(path.as_str())
             .fetch_one(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         Ok(row.0 > 0)
     }
 
@@ -641,8 +612,7 @@ impl Repository {
         let row: (i64,) = sqlx::query_as(include_str!("../queries/file_hash_exists.sql"))
             .bind(file_hash.as_ref())
             .fetch_one(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         Ok(row.0 > 0)
     }
 
@@ -652,8 +622,7 @@ impl Repository {
         let row: (i64,) = sqlx::query_as(include_str!("../queries/content_hash_exists.sql"))
             .bind(content_hash.as_ref())
             .fetch_one(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         Ok(row.0 > 0)
     }
 
@@ -663,29 +632,21 @@ impl Repository {
 
     /// Count the total number of file records in the database.
     pub async fn count_scanned_files(&self) -> Result<u64> {
-        let row: (i64,) = sqlx::query_as(include_str!("../queries/count_scanned_files.sql"))
-            .fetch_one(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
-        u64::try_from(row.0).or_raise(|| ErrorKind::Database)
+        let row: (i64,) =
+            sqlx::query_as(include_str!("../queries/count_scanned_files.sql")).fetch_one(&self.pool).await?;
+        u64::try_from(row.0).map_err(|e| Error::invalid_data("count", e))
     }
 
     /// Count the total number of versions in the database.
     pub async fn count_versions(&self) -> Result<u64> {
-        let row: (i64,) = sqlx::query_as(include_str!("../queries/count_versions.sql"))
-            .fetch_one(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
-        u64::try_from(row.0).or_raise(|| ErrorKind::Database)
+        let row: (i64,) = sqlx::query_as(include_str!("../queries/count_versions.sql")).fetch_one(&self.pool).await?;
+        u64::try_from(row.0).map_err(|e| Error::invalid_data("count", e))
     }
 
     /// Count the number of distinct works in the database.
     pub async fn count_works(&self) -> Result<u64> {
-        let row: (i64,) = sqlx::query_as(include_str!("../queries/count_works.sql"))
-            .fetch_one(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
-        u64::try_from(row.0).or_raise(|| ErrorKind::Database)
+        let row: (i64,) = sqlx::query_as(include_str!("../queries/count_works.sql")).fetch_one(&self.pool).await?;
+        u64::try_from(row.0).map_err(|e| Error::invalid_data("count", e))
     }
 
     /* ===== *\
@@ -733,12 +694,12 @@ impl Repository {
                 .6
                 .map(UtcDateTime::from_unix_timestamp)
                 .transpose()
-                .or_raise(|| ErrorKind::InvalidData("oldest published date"))?,
+                .map_err(|e| Error::invalid_data("oldest published date", e))?,
             newest_published: core
                 .7
                 .map(UtcDateTime::from_unix_timestamp)
                 .transpose()
-                .or_raise(|| ErrorKind::InvalidData("newest published date"))?,
+                .map_err(|e| Error::invalid_data("newest published date", e))?,
             total_words_best_versions: to_u64(core.8),
             complete_works: to_u64(core.9),
             incomplete_works: to_u64(core.10),
@@ -764,7 +725,7 @@ impl Repository {
             .bind(target)
             .fetch_one(&self.pool)
             .await
-            .or_raise(|| ErrorKind::Database)
+            .map_err(Error::Database)
     }
 
     #[cfg(feature = "stats")]
@@ -773,7 +734,7 @@ impl Repository {
             .bind(target)
             .fetch_all(&self.pool)
             .await
-            .or_raise(|| ErrorKind::Database)
+            .map_err(Error::Database)
     }
 
     #[cfg(feature = "stats")]
@@ -782,7 +743,7 @@ impl Repository {
             .bind(target)
             .fetch_all(&self.pool)
             .await
-            .or_raise(|| ErrorKind::Database)
+            .map_err(Error::Database)
     }
 
     #[cfg(feature = "stats")]
@@ -793,7 +754,7 @@ impl Repository {
             .bind(top_n)
             .fetch_all(&self.pool)
             .await
-            .or_raise(|| ErrorKind::Database)
+            .map_err(Error::Database)
     }
 
     #[cfg(feature = "stats")]
@@ -802,7 +763,7 @@ impl Repository {
             .bind(target)
             .fetch_one(&self.pool)
             .await
-            .or_raise(|| ErrorKind::Database)
+            .map_err(Error::Database)
     }
 
     #[cfg(feature = "stats")]
@@ -811,17 +772,14 @@ impl Repository {
             .bind(target)
             .fetch_one(&self.pool)
             .await
-            .or_raise(|| ErrorKind::Database)
+            .map_err(Error::Database)
     }
 
     /// Return all fandom names with their work counts for a target, without limit.
     #[cfg(feature = "stats")]
     pub async fn all_fandoms(&self, target: &str) -> Result<Vec<(String, u64)>> {
-        let rows: Vec<(String, i64)> = sqlx::query_as(include_str!("../queries/stats_all_fandoms.sql"))
-            .bind(target)
-            .fetch_all(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+        let rows: Vec<(String, i64)> =
+            sqlx::query_as(include_str!("../queries/stats_all_fandoms.sql")).bind(target).fetch_all(&self.pool).await?;
         Ok(rows.into_iter().map(|(s, c)| (s, c.max(0) as u64)).collect())
     }
 
@@ -838,10 +796,9 @@ impl Repository {
         let rows: Vec<(String, i64)> =
             sqlx::query_as(include_str!("../queries/find_duplicate_content_across_targets.sql"))
                 .fetch_all(&self.pool)
-                .await
-                .or_raise(|| ErrorKind::Database)?;
+                .await?;
         rows.into_iter()
-            .map(|(hash, count)| u64::try_from(count).map(|c| (hash, c)).or_raise(|| ErrorKind::Database))
+            .map(|(hash, count)| u64::try_from(count).map(|c| (hash, c)).map_err(|e| Error::invalid_data("count", e)))
             .collect::<Result<Vec<_>>>()
     }
 
@@ -857,10 +814,9 @@ impl Repository {
         let rows: Vec<(String, i64)> =
             sqlx::query_as(include_str!("../queries/find_duplicate_content_within_targets.sql"))
                 .fetch_all(&self.pool)
-                .await
-                .or_raise(|| ErrorKind::Database)?;
+                .await?;
         rows.into_iter()
-            .map(|(hash, count)| u64::try_from(count).map(|c| (hash, c)).or_raise(|| ErrorKind::Database))
+            .map(|(hash, count)| u64::try_from(count).map(|c| (hash, c)).map_err(|e| Error::invalid_data("count", e)))
             .collect::<Result<Vec<_>>>()
     }
 
@@ -874,11 +830,12 @@ impl Repository {
     pub async fn find_works_with_multiple_versions(&self) -> Result<Vec<(u64, u64)>> {
         let rows: Vec<(i64, i64)> = sqlx::query_as(include_str!("../queries/find_works_with_multiple_versions.sql"))
             .fetch_all(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         rows.into_iter()
             .map(|(id, count)| {
-                u64::try_from(id).and_then(|i| u64::try_from(count).map(|c| (i, c))).or_raise(|| ErrorKind::Database)
+                u64::try_from(id)
+                    .and_then(|i| u64::try_from(count).map(|c| (i, c)))
+                    .map_err(|e| Error::invalid_data("work id or count", e))
             })
             .collect::<Result<Vec<_>>>()
     }
@@ -897,7 +854,7 @@ impl Repository {
     /// Returns `true` if a record was deleted, `false` if the path was not found.
     #[instrument(skip_all, fields(target = target.as_ref(), path))]
     pub async fn delete_by_target_path(&self, target: impl AsRef<str>, path: impl TryValidatePath) -> Result<bool> {
-        let path = path.try_validate().or_raise(|| ErrorKind::InvalidData("path"))?;
+        let path = path.try_validate().map_err(|e| Error::invalid_data("path", e))?;
         tracing::Span::current().record("path", path.as_str());
         if self.dry_run {
             return Ok(true);
@@ -906,8 +863,7 @@ impl Repository {
             .bind(target.as_ref())
             .bind(path.as_str())
             .execute(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         // Calling self.delete_orphaned_versions() is the responsibility of
         // the callee (orchestrator in app binary).
         Ok(result.rows_affected() > 0)
@@ -932,8 +888,7 @@ impl Repository {
             .bind(target.as_ref())
             .bind(file_hash.as_ref())
             .execute(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         Ok(result.rows_affected() > 0)
     }
 
@@ -951,8 +906,7 @@ impl Repository {
         let result = sqlx::query(include_str!("../queries/delete_by_file_hash_across_targets.sql"))
             .bind(file_hash.as_ref())
             .execute(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         Ok(result.rows_affected() > 0)
     }
 
@@ -970,8 +924,7 @@ impl Repository {
         let result = sqlx::query(include_str!("../queries/delete_by_content_hash.sql"))
             .bind(content_hash.as_ref())
             .execute(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         Ok(result.rows_affected() > 0)
     }
 
@@ -987,10 +940,9 @@ impl Repository {
             return Ok(true);
         }
         let result = sqlx::query(include_str!("../queries/delete_by_work_id.sql"))
-            .bind(i64::try_from(work_id).or_raise(|| ErrorKind::Database)?)
+            .bind(i64::try_from(work_id).map_err(|e| Error::invalid_data("work id", e))?)
             .execute(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         Ok(result.rows_affected() > 0)
     }
 
@@ -1007,20 +959,15 @@ impl Repository {
     #[instrument(skip_all)]
     pub async fn delete_orphaned_versions(&self) -> Result<u64> {
         if self.dry_run {
-            let row: (i64,) = sqlx::query_as(include_str!("../queries/count_orphan_versions.sql"))
-                .fetch_one(&self.pool)
-                .await
-                .or_raise(|| ErrorKind::Database)?;
+            let row: (i64,) =
+                sqlx::query_as(include_str!("../queries/count_orphan_versions.sql")).fetch_one(&self.pool).await?;
             // Operation already completed, do not failed because of a parse
             // error. It probably means that the number of rows affected is
             // negative (which the real operation below would never return).
             // Return zero even if it's wrong.
             return Ok(u64::try_from(row.0).unwrap_or(0));
         }
-        let result = sqlx::query(include_str!("../queries/delete_orphan_versions.sql"))
-            .execute(&self.pool)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+        let result = sqlx::query(include_str!("../queries/delete_orphan_versions.sql")).execute(&self.pool).await?;
         Ok(result.rows_affected())
     }
 }

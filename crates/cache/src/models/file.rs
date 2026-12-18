@@ -1,6 +1,5 @@
 use crate::File;
-use crate::error::{Error, ErrorKind};
-use exn::ResultExt;
+use crate::error::Error;
 use rawr_compress::Compression;
 use rawr_storage::file as storage;
 use time::UtcDateTime;
@@ -29,7 +28,7 @@ impl TryFrom<&File> for FileRow {
             target: file.target.clone(),
             path: file.path.to_string(),
             compression: file.compression.to_string(),
-            file_size: i64::try_from(file.size).or_raise(|| ErrorKind::InvalidData("file size"))?,
+            file_size: i64::try_from(file.size).map_err(|e| Error::invalid_data("file size", e))?,
             file_hash: file.file_hash.clone(),
             content_hash: file.content_hash.clone(),
             discovered_at: file.discovered_at.unix_timestamp(),
@@ -42,12 +41,12 @@ impl TryFrom<FileRow> for File {
         let meta = storage::FileMeta::new(
             row.target,
             row.path,
-            row.compression.parse::<Compression>().or_raise(|| ErrorKind::InvalidData("compression format"))?,
-            u64::try_from(row.file_size).or_raise(|| ErrorKind::InvalidData("file size"))?,
+            row.compression.parse::<Compression>().map_err(|e| Error::invalid_data("compression format", e))?,
+            u64::try_from(row.file_size).map_err(|e| Error::invalid_data("file size", e))?,
             UtcDateTime::from_unix_timestamp(row.discovered_at)
-                .or_raise(|| ErrorKind::InvalidData("discovery date"))?,
+                .map_err(|e| Error::invalid_data("discovery date", e))?,
         )
-        .or_raise(|| ErrorKind::InvalidData("path"))?;
+        .map_err(|e| Error::invalid_data("path", e))?;
         Ok(meta.with_file_hash(row.file_hash).with_content_hash(row.content_hash))
     }
 }

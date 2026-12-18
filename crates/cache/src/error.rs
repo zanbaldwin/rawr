@@ -1,33 +1,34 @@
 //! Cache Error Types
 //!
-//! This module provides structured errors using `exn` for automatic location
-//! tracking and error tree construction. See `ERRORS.md` for design rationale.
-//!
-//! TODO: Definitely going to refactor this later once I've written a few
-//!       more crates. Designing errors in Rust is **hard** and I don't want
-//!       to resort to anyhow+thiserror just because I don't want to deal with it.
+//! See `docs/ERRORS.md` for the conventions.
 
-use derive_more::{Display, Error};
-
-/// A cache error with automatic location tracking.
-pub type Error = exn::Exn<ErrorKind>;
 /// Result type alias for cache operations.
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// Actionable error categories.
-///
-/// These describe what the caller should *do*, not what went wrong internally.
-#[derive(Debug, Display, Error)]
-pub enum ErrorKind {
-    #[display("database error")]
-    Database,
-    #[display("database migration error")]
-    Migration,
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("could not query or update the library cache")]
+    Database(#[from] sqlx::Error),
+    #[error("could not migrate the library cache")]
+    Migration(#[from] sqlx::migrate::MigrateError),
     /// Serialization/deserialization error.
-    #[display("invalid cache data in field {_0}")]
-    InvalidData(#[error(not(source))] &'static str),
+    #[error("invalid cache data in field {field}")]
+    InvalidData {
+        field: &'static str,
+        #[source]
+        source: Box<dyn std::error::Error + Send + Sync>,
+    },
     /// When the cache is asked to handle file/version pair that
     /// don't relate to each other
-    #[display("relationship constraint")]
+    #[error("the file and the version have different content hashes")]
     Constraint,
+}
+
+impl Error {
+    pub(crate) fn invalid_data(
+        field: &'static str,
+        source: impl Into<Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Self {
+        Self::InvalidData { field, source: source.into() }
+    }
 }

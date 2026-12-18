@@ -1,4 +1,4 @@
-use crate::error::{Error, ErrorKind};
+use crate::error::Error;
 use crate::models::{FileRow, VersionRow};
 use crate::{File, Version};
 
@@ -19,7 +19,7 @@ impl TryFrom<(FileRow, VersionRow)> for FullJoinRow {
     fn try_from(pair: (FileRow, VersionRow)) -> Result<Self, Self::Error> {
         let (file, version) = pair;
         if file.content_hash != version.content_hash {
-            exn::bail!(ErrorKind::Constraint);
+            return Err(Error::Constraint);
         }
         Ok(FullJoinRow { file, version })
     }
@@ -29,7 +29,7 @@ impl TryFrom<(&File, &Version)> for FullJoinRow {
     fn try_from(pair: (&File, &Version)) -> Result<Self, Self::Error> {
         let (file, version) = pair;
         if file.content_hash != version.hash {
-            exn::bail!(ErrorKind::Constraint);
+            return Err(Error::Constraint);
         }
         let file_row = FileRow::try_from(file)?;
         let version_row = VersionRow::try_from(version)?;
@@ -109,7 +109,7 @@ impl TryFrom<(Option<&File>, &Version)> for LeftJoinRow {
     fn try_from(pair: (Option<&File>, &Version)) -> Result<Self, Self::Error> {
         let (file, version) = pair;
         if file.is_some_and(|f| f.content_hash != version.hash) {
-            exn::bail!(ErrorKind::Constraint);
+            return Err(Error::Constraint);
         }
         let file = file.map(|f| f.try_into()).transpose()?;
         let version = version.try_into()?;

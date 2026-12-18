@@ -1,7 +1,6 @@
 //! Database connection and pool management.
 
-use crate::error::{ErrorKind, Result};
-use exn::ResultExt;
+use crate::error::{Error, Result};
 use sqlx::SqliteConnection;
 use sqlx::pool::PoolConnectionMetadata;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions, SqliteSynchronous};
@@ -33,8 +32,7 @@ impl Database {
             }))
             .max_connections(max.unwrap_or(MAX_CONNECTIONS))
             .connect_with(options)
-            .await
-            .or_raise(|| ErrorKind::Database)?;
+            .await?;
         let db = Self { pool };
         db.migrate().await?;
         Ok(db)
@@ -99,7 +97,7 @@ impl Database {
     /// but can be called manually if needed.
     #[instrument("performing database migrations")]
     async fn migrate(&self) -> Result<()> {
-        MIGRATOR.run(&self.pool).await.or_raise(|| ErrorKind::Migration)
+        MIGRATOR.run(&self.pool).await.map_err(Error::Migration)
     }
 
     /// Get a reference to the underlying connection pool.

@@ -13,8 +13,6 @@ default = []
 stats = ["tokio/macros"]
 
 [dependencies]
-derive_more = { workspace = true, features = ["display", "error"] }
-exn = { workspace = true }
 serde_json = { workspace = true }
 rawr-compress = { workspace = true }
 rawr-extract = { workspace = true, features = ["serde"] }
@@ -25,6 +23,7 @@ sqlx = { workspace = true, features = [
     "runtime-tokio",
     "sqlite",
 ] }
+thiserror = { workspace = true }
 time = { workspace = true, features = ["formatting", "parsing"] }
 tokio = { workspace = true }
 tracing = { workspace = true }

@@ -58,7 +58,7 @@ impl From<LibraryError> for Error {
 
 impl From<CacheError> for Error {
     fn from(e: CacheError) -> Self {
-        Self(miette::Report::new(ExnDiagnostic::from_frame(e.frame())))
+        Self(miette::Report::from_err(e))
     }
 }
 

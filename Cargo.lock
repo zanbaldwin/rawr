@@ -1141,9 +1141,9 @@ dependencies = [
 
 [[package]]
 name = "exn"
-version = "0.3.1"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "84c8eaf8836c22a841ee5362e227dd09e5908b52fa2a9bc786cf153c0f344b99"
+checksum = "06d1f963905ff5a97dd4945a13168d13b22f552e1257468b1b6192184d380e29"
 
 [[package]]
 name = "fastrand"

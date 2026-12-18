@@ -24,7 +24,7 @@ csv = "^1.4"
 derive_more = "^2.1"
 dialoguer = { version = "^0.12.1", default-features = false }
 directories = "^6.0"
-exn = "^0.3.1"
+exn = "^0.4.0"
 figment = "^0.10.19"
 flate2 = "^1.1"
 futures = { version = "^0.3.34", default-features = false }

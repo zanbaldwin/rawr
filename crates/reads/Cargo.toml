@@ -9,9 +9,8 @@ version.workspace = true
 
 [dependencies]
 csv = { workspace = true }
-derive_more = { workspace = true, features = ["display", "error"] }
-exn = { workspace = true }
 rawr-storage = { workspace = true }
+thiserror = { workspace = true }
 time = { workspace = true, features = ["macros", "parsing"] }
 
 [dev-dependencies]

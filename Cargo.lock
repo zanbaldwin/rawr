@@ -3010,9 +3010,8 @@ name = "rawr-reads"
 version = "0.3.1"
 dependencies = [
  "csv",
- "derive_more",
- "exn",
  "rawr-storage",
+ "thiserror",
  "time",
  "tokio",
 ]

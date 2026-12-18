@@ -1,28 +1,28 @@
 //! Read Log Error Types
 //!
-//! This module provides structured errors using `exn` for automatic location
-//! tracking and error tree construction. See `ERRORS.md` for design rationale.
+//! See `docs/ERRORS.md` for the conventions.
 
-use derive_more::{Display, Error};
-
-/// A read log error with automatic location tracking.
-pub type Error = exn::Exn<ErrorKind>;
 /// Result type alias for read log operations.
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// Actionable error categories.
-///
-/// These describe what the caller should *do*, not what went wrong internally.
-#[derive(Debug, Display, Error)]
-pub enum ErrorKind {
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
     /// The read log could not be read from or written to storage.
-    #[display("read log `{_0}` could not be accessed in storage")]
-    Storage(#[error(not(source))] String),
-    /// A row in the read log is malformed; fix the file by hand.
-    #[display("read log line {line}: {reason}")]
-    Parse {
-        line: u64,
-        #[error(not(source))]
-        reason: String,
+    #[error("read log `{path}` could not be accessed in storage")]
+    Storage {
+        path: String,
+        // TODO: Hold `rawr_storage::error::Error` once that crate no longer uses `exn`.
+        #[source]
+        source: Box<dyn std::error::Error + Send + Sync>,
     },
+    /// A row in the read log is not valid CSV; fix the file by hand.
+    #[error("read log line {line} is not valid CSV")]
+    Csv {
+        line: u64,
+        #[source]
+        source: csv::Error,
+    },
+    /// A row in the read log is malformed; fix the file by hand.
+    #[error("read log line {line}: {reason}")]
+    Parse { line: u64, reason: String },
 }

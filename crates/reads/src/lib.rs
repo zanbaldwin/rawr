@@ -14,8 +14,7 @@
 
 pub mod error;
 
-use crate::error::{ErrorKind, Result};
-use exn::ResultExt;
+use crate::error::{Error, Result};
 use rawr_storage::{BackendHandle, ValidPath};
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -55,20 +54,18 @@ pub struct ReadLog {
 impl ReadLog {
     /// Load the read log from storage. A missing file is an empty log.
     pub async fn load(backend: &BackendHandle, path: &ValidPath) -> Result<Self> {
-        let storage = || ErrorKind::Storage(path.to_string());
-        if !backend.exists(path).await.or_raise(storage)? {
+        if !backend.exists(path).await.map_err(|e| storage(path, e))? {
             return Ok(Self::default());
         }
-        Self::parse(&backend.read(path).await.or_raise(storage)?)
+        Self::parse(&backend.read(path).await.map_err(|e| storage(path, e))?)
     }
 
     /// Write the read log to storage, through a temporary file so that a
     /// failed write does not truncate the existing log.
     pub async fn save(&self, backend: &BackendHandle, path: &ValidPath) -> Result<()> {
-        let storage = || ErrorKind::Storage(path.to_string());
-        let temp = ValidPath::new(format!("{path}.tmp")).or_raise(storage)?;
-        backend.write(&temp, &self.to_csv()).await.or_raise(storage)?;
-        backend.rename(&temp, path).await.or_raise(storage)
+        let temp = ValidPath::new(format!("{path}.tmp")).map_err(|e| storage(path, e))?;
+        backend.write(&temp, &self.to_csv()).await.map_err(|e| storage(path, e))?;
+        backend.rename(&temp, path).await.map_err(|e| storage(path, e))
     }
 
     /// Parse CSV data. The header line is optional, and a missing
@@ -78,9 +75,9 @@ impl ReadLog {
             csv::ReaderBuilder::new().has_headers(false).flexible(true).trim(csv::Trim::All).from_reader(data);
         let mut entries = Vec::new();
         for (index, record) in reader.records().enumerate() {
-            let record = record.map_err(|e| {
-                let line = e.position().map_or(0, |p| p.line());
-                ErrorKind::Parse { line, reason: e.to_string() }
+            let record = record.map_err(|source| Error::Csv {
+                line: source.position().map_or(0, |p| p.line()),
+                source,
             })?;
             if index == 0 && record.get(0).is_some_and(|field| field.eq_ignore_ascii_case("date")) {
                 continue;
@@ -139,17 +136,24 @@ impl ReadLog {
     }
 }
 
+fn storage(path: &ValidPath, error: rawr_storage::error::Error) -> Error {
+    Error::Storage {
+        path: path.to_string(),
+        source: error.into(),
+    }
+}
+
 fn parse_record(record: &csv::StringRecord) -> Result<ReadEntry> {
     let line = record.position().map_or(0, |p| p.line());
     let field = |index: usize| record.get(index).unwrap_or_default();
     let Ok(date) = Date::parse(field(0), DATE_FORMAT) else {
-        exn::bail!(ErrorKind::Parse {
+        return Err(Error::Parse {
             line,
             reason: format!("`{}` is not a YYYY-MM-DD date", field(0)),
         });
     };
     let Ok(work_id) = field(1).parse::<u64>() else {
-        exn::bail!(ErrorKind::Parse {
+        return Err(Error::Parse {
             line,
             reason: format!("`{}` is not a work ID", field(1)),
         });
@@ -174,8 +178,8 @@ mod tests {
 
     fn parse_error_line(data: &str) -> u64 {
         let err = ReadLog::parse(data.as_bytes()).unwrap_err();
-        match &*err {
-            ErrorKind::Parse { line, .. } => *line,
+        match err {
+            Error::Parse { line, .. } => line,
             other => panic!("unexpected error: {other}"),
         }
     }

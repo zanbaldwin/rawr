@@ -1,5 +1,6 @@
 pub(crate) mod conflict;
 pub mod error;
+mod header;
 pub mod import;
 pub mod organize;
 pub mod scan;

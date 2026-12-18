@@ -1,13 +1,13 @@
 use std::sync::{Arc, Mutex};
 
 use crate::error::{ErrorKind as LibraryErrorKind, Result as LibraryResult};
+use crate::header::read_metadata;
 use crate::scan::error::{ErrorKind, Result as ScanResult};
 use exn::ResultExt;
 use futures::io::{copy as async_copy, sink as async_devnull};
 use rawr_asyncutils::InspectReader;
 use rawr_cache::{ExistenceResult, Repository};
 use rawr_extract::models::Version;
-use rawr_extract::{ESTIMATED_HEADER_SIZE_BYTES, Extractor};
 use rawr_storage::BackendHandle;
 use rawr_storage::file::{FileInfo, HashState, Processed};
 use time::UtcDateTime;
@@ -93,8 +93,7 @@ pub(crate) async fn scan_file_inner<S: HashState>(
     });
     let mut peekable = file.compression.async_peekable_reader(file_reader).or_raise(|| ErrorKind::Compression)?;
 
-    let head = peekable.peek(ESTIMATED_HEADER_SIZE_BYTES).await.or_raise(|| ErrorKind::Compression)?;
-    let metadata = Extractor::from_long_html(head).metadata().or_raise(|| ErrorKind::Extract)?;
+    let metadata = read_metadata(&mut peekable, || ErrorKind::Compression, || ErrorKind::Extract).await?;
 
     let mut content_reader = InspectReader::new(peekable.into_reader(), |bytes: &[u8]| {
         content_hasher.update(bytes);

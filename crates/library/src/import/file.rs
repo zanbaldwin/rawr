@@ -1,5 +1,6 @@
 use crate::Context;
 use crate::error::{ErrorKind as LibraryErrorKind, Result as LibraryResult};
+use crate::header::read_metadata;
 use crate::import::error::{ErrorKind, Result as ImportResult};
 use crate::organize::Action;
 use crate::organize::file::organize_file_inner;
@@ -9,7 +10,6 @@ use rawr_asyncutils::{InspectReader, InspectWriter};
 use rawr_cache::Repository;
 use rawr_compress::Compression;
 use rawr_extract::models::Version;
-use rawr_extract::{ESTIMATED_HEADER_SIZE_BYTES, Extractor};
 use rawr_storage::file::{FileInfo, Processed};
 use rawr_storage::{BackendHandle, ValidPath};
 use std::cmp::Ordering;
@@ -88,15 +88,14 @@ async fn import_file_inner<R: AsyncRead + Send + Unpin>(
     //       same compression format. Is `data: R` cloneable?
     let mut peekable = source_compression.async_peekable_reader(data).or_raise(|| ErrorKind::Compression)?;
     // 2. Peek at enough bytes to extract AO3 metadata from the HTML <head>.
-    let head = peekable.peek(ESTIMATED_HEADER_SIZE_BYTES).await.or_raise(|| ErrorKind::Compression)?;
-    let metadata = Extractor::from_long_html(head).metadata().or_raise(|| ErrorKind::Extract)?;
+    let metadata = read_metadata(&mut peekable, || ErrorKind::Compression, || ErrorKind::Extract).await?;
     // 3. Generate a deterministic temp path for the streaming write.
     //    Place in a directory that contains a character that would normally be
     //    stripped away by the slug filter, for additional collision prevention.
     // Safety: we know this is a valid path, we just constructed it ourselves.
     let temp_path = ValidPath::new(format!(
         ".tmp/{:08x}-{}.html{}",
-        crc32fast::hash(head),
+        crc32fast::hash(peekable.head()),
         now.unix_timestamp_nanos(),
         target_compression.extension()
     ))

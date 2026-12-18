@@ -1,7 +1,11 @@
 //! See `docs/ERRORS.md` for the conventions.
 
+use miette::Diagnostic;
+use rawr_config::Config;
 use rawr_config::error::ConstraintViolation;
+use rawr_config::models::TargetConfig;
 use std::error::Error;
+use std::fmt;
 
 pub(crate) type Result<T> = miette::Result<T>;
 /// An erased cause, for one failed file in a batch.
@@ -15,6 +19,50 @@ pub(crate) fn chain<'a>(error: &'a (dyn Error + 'static)) -> impl Iterator<Item 
 /// The chain on one line, for one failed file in a batch.
 pub(crate) fn one_line(error: &(dyn Error + 'static)) -> String {
     chain(error).map(ToString::to_string).collect::<Vec<_>>().join(": ")
+}
+
+/// The driver and root of a storage target, shown with `--verbose`. Never
+/// includes credentials. Empty for a name that is not in the config.
+pub(crate) fn target_detail(config: &Config, name: &str) -> Vec<String> {
+    match config.targets.get(name) {
+        Some(TargetConfig::Local { directory, .. }) => vec![
+            format!("storage target `{name}` using \"local\" driver"),
+            directory.relative().display().to_string(),
+        ],
+        Some(TargetConfig::S3 { bucket, region, endpoint, .. }) => vec![
+            format!("storage target `{name}` using \"s3\" driver"),
+            match endpoint {
+                Some(endpoint) => format!("s3://{bucket} in {region} at {endpoint}"),
+                None => format!("s3://{bucket} in {region}"),
+            },
+        ],
+        None => Vec::new(),
+    }
+}
+
+/// An error with adjacent detail, which miette prints as help text.
+#[derive(Debug)]
+pub(crate) struct Detailed<E> {
+    pub(crate) error: E,
+    pub(crate) detail: Vec<String>,
+}
+
+impl<E: fmt::Display> fmt::Display for Detailed<E> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.error.fmt(f)
+    }
+}
+
+impl<E: Error> Error for Detailed<E> {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        self.error.source()
+    }
+}
+
+impl<E: Error> Diagnostic for Detailed<E> {
+    fn help<'a>(&'a self) -> Option<Box<dyn fmt::Display + 'a>> {
+        if self.detail.is_empty() { None } else { Some(Box::new(self.detail.join("\n"))) }
+    }
 }
 
 /// A command needs a storage target that the config does not define.
@@ -64,6 +112,21 @@ mod tests {
             report.help().unwrap().to_string(),
             "library.targets.import: target `nas` is not defined\ntargets.s3.bucket: cannot be empty"
         );
+    }
+
+    #[test]
+    fn detailed_shows_its_detail_as_help_and_keeps_the_chain() {
+        let error = std::io::Error::other("disk full");
+        let report = miette::Report::new(Detailed {
+            error: rawr_storage::error::Error::Io(error),
+            detail: vec![
+                "storage target `nas` using \"local\" driver".into(),
+                "/srv/books".into(),
+            ],
+        });
+        assert_eq!(report.help().unwrap().to_string(), "storage target `nas` using \"local\" driver\n/srv/books");
+        let chain: Vec<String> = report.chain().map(ToString::to_string).collect();
+        assert_eq!(chain, ["could not read or write the data", "disk full"]);
     }
 
     #[test]

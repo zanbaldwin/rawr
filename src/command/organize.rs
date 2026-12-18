@@ -71,6 +71,7 @@ impl Command for OrganizeCommand {
                         _ => Reason::Failed,
                     };
                     ctx.output.print_to(Pipe::Err, &format_error(reason, error.path.as_str(), one_line(&error.source)));
+                    ctx.print_target_detail(&error.target);
                     bar.inc(1);
                 },
             }

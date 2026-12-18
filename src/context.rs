@@ -1,12 +1,12 @@
 use crate::cli::Cli;
-use crate::error::{InvalidConfig, NoTarget, Result};
+use crate::error::{Detailed, InvalidConfig, NoTarget, Result, chain, target_detail};
 use miette::IntoDiagnostic;
 use rawr_cache::{Database, Repository};
 use rawr_compress::Compression;
 use rawr_config::error::{ConstraintViolation, Error as ConfigError};
 use rawr_config::{Config, Loader};
 use rawr_library::Context as LibraryContext;
-use rawr_output::{IntoLines, Line, Loudness, Output, PALETTE, Piece};
+use rawr_output::{IntoLines, Line, Loudness, Output, PALETTE, Piece, Pipe};
 use rawr_storage::BackendHandle;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -19,6 +19,7 @@ pub(crate) struct AppContext {
     database: Database,
     pub cache: Repository,
     pub dry_run: bool,
+    verbose: bool,
     pub output: Arc<dyn Output>,
 }
 
@@ -40,6 +41,7 @@ impl AppContext {
             database,
             cache,
             dry_run: cli.dry_run,
+            verbose: cli.verbose,
             output,
         };
         Ok((ctx, warnings))
@@ -51,7 +53,7 @@ impl AppContext {
 }
 impl AppContext {
     pub(crate) async fn get_backend_by_purpose(&self, purpose: BackendPurpose) -> Result<Option<BackendHandle>> {
-        rawr_app::backend_by_purpose(&self.config, purpose, self.dry_run).await.into_diagnostic()
+        rawr_app::backend_by_purpose(&self.config, purpose, self.dry_run).await.map_err(|e| self.report(e))
     }
 
     pub(crate) async fn require_backend(&self, purpose: BackendPurpose) -> Result<BackendHandle> {
@@ -65,7 +67,7 @@ impl AppContext {
     }
 
     pub(crate) async fn get_backend_by_name(&self, name: impl AsRef<str>) -> Result<BackendHandle> {
-        rawr_app::backend_by_name(&self.config, name, self.dry_run).await.into_diagnostic()
+        rawr_app::backend_by_name(&self.config, name, self.dry_run).await.map_err(|e| self.report(e))
     }
 
     pub async fn get_library_context(
@@ -73,8 +75,35 @@ impl AppContext {
         compression: impl Into<Option<Compression>>,
     ) -> Result<Arc<LibraryContext>> {
         Ok(Arc::new(
-            rawr_app::library_context(&self.config, compression, self.dry_run).await.into_diagnostic()?,
+            rawr_app::library_context(&self.config, compression, self.dry_run).await.map_err(|e| self.report(e))?,
         ))
+    }
+
+    /// Converts an app error to a report. With `--verbose`, the report's help
+    /// text holds the driver and root of the storage target that failed.
+    fn report(&self, error: rawr_app::error::Error) -> miette::Report {
+        let detail = if self.verbose {
+            chain(&error)
+                .filter_map(|e| match e.downcast_ref::<rawr_app::error::Error>()? {
+                    rawr_app::error::Error::Backend { name, .. } => Some(target_detail(&self.config, name)),
+                    _ => None,
+                })
+                .flatten()
+                .collect()
+        } else {
+            Vec::new()
+        };
+        miette::Report::new(Detailed { error, detail })
+    }
+
+    /// Prints the driver and root of a storage target under a failed file.
+    /// The lines are visible only with `--verbose`.
+    pub(crate) fn print_target_detail(&self, target: &str) {
+        for detail in target_detail(&self.config, target) {
+            let line =
+                Line::new([Piece::plain("    "), Piece::fixed(detail, &PALETTE.muted)]).with_volume(Loudness::Whisper);
+            self.output.print_to(Pipe::Err, &line);
+        }
     }
 }
 

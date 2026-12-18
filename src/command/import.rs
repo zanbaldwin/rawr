@@ -146,6 +146,7 @@ impl Command for ImportCommand {
                             };
                             let shown = source_path.display().to_string();
                             ctx.output.print_to(Pipe::Err, &format_error(reason, shown.as_str(), one_line(&*error)));
+                            ctx.print_target_detail(import_backend.name());
                         },
                     }
                     bar.inc(1);

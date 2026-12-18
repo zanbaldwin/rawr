@@ -82,7 +82,7 @@ impl From<OutputError> for Error {
 #[cfg(feature = "_render")]
 impl From<rawr_render::error::Error> for Error {
     fn from(e: rawr_render::error::Error) -> Self {
-        Self(miette::Report::new(ExnDiagnostic::from_frame(e.frame())))
+        Self(miette::Report::from_err(e))
     }
 }
 

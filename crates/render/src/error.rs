@@ -1,47 +1,45 @@
 //! Render Error Types
 //!
-//! This module provides structured errors using `exn` for automatic location
-//! tracking and error tree construction. See `ERRORS.md` for design rationale.
-//!
-//! TODO: Definitely going to refactor this later once I've written a few
-//!       more crates. Designing errors in Rust is **hard** and I don't want
-//!       to resort to anyhow+thiserror just because I don't want to deal with it.
+//! See `docs/ERRORS.md` for the conventions.
 
-use derive_more::{Display, Error};
+use std::io::Error as IoError;
 
-/// A render error with automatic location tracking.
-pub type Error = exn::Exn<ErrorKind>;
 /// Result type alias for render operations.
 pub type Result<T> = std::result::Result<T, Error>;
 
 /// Actionable error categories.
 ///
 /// These describe what the caller should *do*, not what went wrong internally.
-#[derive(Debug, Display, Error)]
-pub enum ErrorKind {
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
     #[cfg(feature = "pdf")]
-    #[display("chrome/chromium not detected on your system")]
+    #[error("chrome/chromium not detected on your system")]
     ChromeNotFound,
     /// The Chrome process exceeded the allowed execution time.
     #[cfg(feature = "pdf")]
-    #[display("Chrome did not finish in the allowed time")]
+    #[error("Chrome did not finish in the allowed time")]
     ChromeTimeout,
     /// Chrome exited with a non-zero exit code.
     #[cfg(feature = "pdf")]
-    #[display("Chrome exited with code: {_0}")]
-    ChromeFailed(#[error(not(source))] i32),
+    #[error("Chrome exited with code: {0}")]
+    ChromeFailed(i32),
     /// Asset was not loadable (either file or builtin).
-    #[display("asset not found: {_0}")]
-    AssetNotFound(#[error(not(source))] String),
+    #[error("asset not found: {0}")]
+    AssetNotFound(String),
     /// An underlying I/O operation failed (file read, temp file creation, etc.).
-    #[display("could not read or write a file")]
-    Io,
+    #[error("could not read or write a file")]
+    Io(#[source] IoError),
+    /// The HTML input does not exist, or the PDF output path is not an
+    /// absolute file path.
+    #[cfg(feature = "pdf")]
+    #[error("the HTML input is missing or the PDF output path is invalid")]
+    InvalidPaths,
     /// EPUB archive generation failed.
     #[cfg(feature = "epub")]
-    #[display("failed to generate EPUB")]
-    EpubGeneration,
+    #[error("failed to generate EPUB")]
+    EpubGeneration(#[source] zip::result::ZipError),
     /// No chapter content found in the HTML document.
     #[cfg(feature = "epub")]
-    #[display("no chapter content found in HTML document")]
+    #[error("no chapter content found in HTML document")]
     NoChapterContent,
 }

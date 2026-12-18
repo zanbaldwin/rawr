@@ -3,8 +3,7 @@
 //! This module provides access to CSS styles and other assets that are
 //! embedded into the binary at compile time using [`rust-embed`](rust_embed).
 
-use crate::error::{ErrorKind, Result};
-use exn::OptionExt;
+use crate::error::{Error, Result};
 use rust_embed::Embed;
 use std::borrow::Cow;
 
@@ -18,7 +17,7 @@ pub struct Builtins;
 impl Builtins {
     /// Get the CSS content for a builtin style by name.
     pub fn load(name: impl AsRef<str>) -> Result<Cow<'static, [u8]>> {
-        Self::get(name.as_ref()).map(|f| f.data).ok_or_raise(|| ErrorKind::AssetNotFound(Self::identifier(name)))
+        Self::get(name.as_ref()).map(|f| f.data).ok_or_else(|| Error::AssetNotFound(Self::identifier(name)))
     }
 
     /// List all available builtin style names.

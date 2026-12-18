@@ -3017,14 +3017,13 @@ dependencies = [
 name = "rawr-render"
 version = "0.3.1"
 dependencies = [
- "derive_more",
- "exn",
  "rawr-extract",
  "rslug",
  "rstest",
  "rust-embed",
  "serde_json",
  "tempfile",
+ "thiserror",
  "time",
  "tracing",
  "which",

@@ -26,9 +26,8 @@
 
 mod package;
 
-use crate::error::{ErrorKind, Result};
+use crate::error::{Error, Result};
 use crate::style::StyleConfig;
-use exn::ResultExt;
 use package::{Item, Package};
 use rawr_extract::models::{ChapterContent, Metadata};
 use std::collections::HashSet;
@@ -62,7 +61,7 @@ impl EpubRenderer {
 
     /// Generate an EPUB to a temporary file that is deleted when dropped.
     pub fn render(&self, input: &EpubInput) -> Result<crate::TempFile> {
-        let mut tmp = tempfile::Builder::new().suffix(".epub").tempfile().or_raise(|| ErrorKind::Io)?;
+        let mut tmp = tempfile::Builder::new().suffix(".epub").tempfile().map_err(Error::Io)?;
         self.write(input, &mut tmp)?;
         Ok(tmp)
     }
@@ -70,7 +69,7 @@ impl EpubRenderer {
     /// Generate an EPUB to the specified path.
     pub fn render_to(&self, input: &EpubInput, path: impl Into<PathBuf>) -> Result<PathBuf> {
         let path = path.into();
-        let mut file = std::fs::File::create(&path).or_raise(|| ErrorKind::Io)?;
+        let mut file = std::fs::File::create(&path).map_err(Error::Io)?;
         self.write(input, &mut file)?;
         Ok(path)
     }
@@ -79,7 +78,7 @@ impl EpubRenderer {
     /// into a `Vec<u8>` (no tempfile) when serving over the network.
     pub fn write(&self, input: &EpubInput, writer: &mut impl Write) -> Result<()> {
         if input.chapters.is_empty() {
-            exn::bail!(ErrorKind::NoChapterContent);
+            return Err(Error::NoChapterContent);
         }
         let meta = &input.metadata;
         let lang = lang(meta);
@@ -100,7 +99,7 @@ impl EpubRenderer {
             });
         }
         let mut css = Vec::new();
-        self.styles.write_raw_to(&mut css).or_raise(|| ErrorKind::Io)?;
+        self.styles.write_raw_to(&mut css).map_err(Error::Io)?;
         let package = Package {
             uid: work_url(meta),
             title: meta.title.clone(),

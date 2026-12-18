@@ -1,5 +1,4 @@
-use crate::error::{ErrorKind, Result};
-use exn::ResultExt;
+use crate::error::{Error, Result};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread::sleep;
@@ -42,15 +41,15 @@ impl Chrome {
         } else {
             tracing::info!("Flatpak not found; skipping containerized Chrome checks.");
         }
-        exn::bail!(ErrorKind::ChromeNotFound);
+        Err(Error::ChromeNotFound)
     }
 
     #[instrument]
     pub(crate) fn execute(&self, html: &Path, pdf: &Path) -> Result<()> {
         if !html.exists() || !pdf.is_absolute() || pdf.is_dir() {
-            exn::bail!(ErrorKind::Io);
+            return Err(Error::InvalidPaths);
         }
-        let user_data = tempfile::TempDir::new().or_raise(|| ErrorKind::Io)?;
+        let user_data = tempfile::TempDir::new().map_err(Error::Io)?;
         let mut cmd = match self {
             Self::Binary { path } => Command::new(path),
             Self::Flatpak { app_id } => {
@@ -83,20 +82,20 @@ impl Chrome {
             &format!("--print-to-pdf={}", pdf.display()),
             &format!("file://{}", html.display()),
         ]);
-        let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().or_raise(|| ErrorKind::Io)?;
+        let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(Error::Io)?;
         let deadline = Instant::now() + CHROME_TIMEOUT;
         'child: loop {
-            match child.try_wait().or_raise(|| ErrorKind::Io)? {
+            match child.try_wait().map_err(Error::Io)? {
                 Some(_) => break 'child,
                 None if Instant::now() >= deadline => {
                     _ = child.kill();
                     _ = child.wait();
-                    exn::bail!(ErrorKind::ChromeTimeout);
+                    return Err(Error::ChromeTimeout);
                 },
                 None => sleep(CHROME_POLL_INTERVAL),
             }
         }
-        let output = child.wait_with_output().or_raise(|| ErrorKind::Io)?;
+        let output = child.wait_with_output().map_err(Error::Io)?;
         if !output.status.success() {
             tracing::warn!(
                 stdout = %String::from_utf8_lossy(&output.stdout),
@@ -106,8 +105,8 @@ impl Chrome {
         }
         match output.status.code() {
             Some(0) => Ok(()),
-            Some(c) => exn::bail!(ErrorKind::ChromeFailed(c)),
-            None => exn::bail!(ErrorKind::ChromeTimeout),
+            Some(c) => Err(Error::ChromeFailed(c)),
+            None => Err(Error::ChromeTimeout),
         }
     }
 }

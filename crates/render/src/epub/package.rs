@@ -1,8 +1,7 @@
 //! EPUB 3 container assembly (OCF zip, package document, navigation).
 
 use super::{wrap_xhtml_body, xml_escape};
-use crate::error::{ErrorKind, Result};
-use exn::ResultExt;
+use crate::error::{Error, Result};
 use std::io::{Cursor, Write};
 use time::Date;
 use zip::write::SimpleFileOptions;
@@ -63,8 +62,8 @@ impl Package {
             SimpleFileOptions::default().compression_method(CompressionMethod::Deflated).last_modified_time(timestamp);
 
         let mut add = |path: &str, options: SimpleFileOptions, bytes: &[u8]| -> Result<()> {
-            zip.start_file(path, options).or_raise(|| ErrorKind::EpubGeneration)?;
-            zip.write_all(bytes).or_raise(|| ErrorKind::EpubGeneration)
+            zip.start_file(path, options).map_err(Error::EpubGeneration)?;
+            zip.write_all(bytes).map_err(|e| Error::EpubGeneration(e.into()))
         };
         add("mimetype", stored, b"application/epub+zip")?;
         add("META-INF/container.xml", deflated, CONTAINER_XML.as_bytes())?;
@@ -78,8 +77,8 @@ impl Package {
             add(&format!("OEBPS/{}", item.href), deflated, item.xhtml.as_bytes())?;
         }
 
-        let bytes = zip.finish().or_raise(|| ErrorKind::EpubGeneration)?.into_inner();
-        writer.write_all(&bytes).or_raise(|| ErrorKind::Io)
+        let bytes = zip.finish().map_err(Error::EpubGeneration)?.into_inner();
+        writer.write_all(&bytes).map_err(Error::Io)
     }
 
     /// Reading order: content items with the navigation document spliced in

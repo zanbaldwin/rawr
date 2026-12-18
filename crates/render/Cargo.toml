@@ -14,14 +14,13 @@ metadata = ["dep:rawr-extract"]
 pdf = ["dep:which"]
 
 [dependencies]
-derive_more = { workspace = true, features = ["display", "error"] }
-exn = { workspace = true }
 rawr-extract = { workspace = true, optional = true }
 rslug = { workspace = true }
 rust-embed = { workspace = true }
 serde_json = { workspace = true, optional = true }
 tracing = { workspace = true }
 tempfile = { workspace = true }
+thiserror = { workspace = true }
 time = { workspace = true, optional = true }
 which = { workspace = true, optional = true }
 zip = { workspace = true, optional = true, features = ["deflate-flate2-zlib-rs"] }

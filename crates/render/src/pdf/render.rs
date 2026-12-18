@@ -1,8 +1,7 @@
 use super::PdfRenderer;
 use crate::TempFile;
-use crate::error::{ErrorKind, Result};
+use crate::error::{Error, Result};
 use crate::style::CssVariables;
-use exn::ResultExt;
 use std::io::{Cursor, Read, Write};
 use std::path::PathBuf;
 use tracing::instrument;
@@ -15,7 +14,7 @@ impl PdfRenderer {
     /// deleted when dropped — hold the value for as long as you need the PDF.
     #[must_use = "temporary file will be deleted upon drop"]
     pub fn render<R: Read>(&self, html: R, variables: impl Into<Option<CssVariables>>) -> Result<TempFile> {
-        let output = TempFile::new().or_raise(|| ErrorKind::Io)?;
+        let output = TempFile::new().map_err(Error::Io)?;
         _ = self.render_to(html, variables, output.path().to_path_buf())?;
         Ok(output)
     }
@@ -56,7 +55,7 @@ impl PdfRenderer {
 
     // Lol, apparently this is called a "ring-buffer algorithm". I call it a "overlapping search".
     fn persist_html<R: Read>(&self, mut html: R, variables: Option<CssVariables>) -> Result<TempFile> {
-        let mut tmp = TempFile::with_suffix(".html").or_raise(|| ErrorKind::Io)?;
+        let mut tmp = TempFile::with_suffix(".html").map_err(Error::Io)?;
         const NEEDLE: &[u8] = b"</head";
         const CARRY_SIZE: usize = NEEDLE.len() - 1;
         // We want to load 2 pages into memory each time.
@@ -76,23 +75,23 @@ impl PdfRenderer {
         let mut buffer = vec![0; BUFFER_WINDOW + CARRY_SIZE];
         let mut carry: usize = 0;
         'chunk: loop {
-            let bytes = html.read(&mut buffer[carry..carry + BUFFER_WINDOW]).or_raise(|| ErrorKind::Io)?;
+            let bytes = html.read(&mut buffer[carry..carry + BUFFER_WINDOW]).map_err(Error::Io)?;
             if bytes == 0 {
-                tmp.write_all(&buffer[..carry]).or_raise(|| ErrorKind::Io)?;
+                tmp.write_all(&buffer[..carry]).map_err(Error::Io)?;
                 break 'chunk;
             }
             // Well, kinda. We've consumed $bytes. But we overlap each time by CARRY_SIZE.
             let filled = carry + bytes;
             if let Some(pos) = buffer[..filled].windows(NEEDLE.len()).position(|w| w.eq_ignore_ascii_case(NEEDLE)) {
-                tmp.write_all(&buffer[..pos]).or_raise(|| ErrorKind::Io)?;
+                tmp.write_all(&buffer[..pos]).map_err(Error::Io)?;
                 let blocks = self.inject_css(&mut tmp, variables)?;
-                tmp.write_all(&buffer[pos..filled]).or_raise(|| ErrorKind::Io)?;
+                tmp.write_all(&buffer[pos..filled]).map_err(Error::Io)?;
                 tracing::debug!(position = pos, blocks = blocks, "Custom CSS stylesheets injected into HTML");
-                std::io::copy(&mut html, &mut tmp).or_raise(|| ErrorKind::Io)?;
+                std::io::copy(&mut html, &mut tmp).map_err(Error::Io)?;
                 return Ok(tmp);
             }
             let safe = filled.saturating_sub(CARRY_SIZE);
-            tmp.write_all(&buffer[..safe]).or_raise(|| ErrorKind::Io)?;
+            tmp.write_all(&buffer[..safe]).map_err(Error::Io)?;
             buffer.copy_within(safe..filled, 0);
             carry = filled - safe;
         }
@@ -102,9 +101,9 @@ impl PdfRenderer {
 
     fn inject_css(&self, w: &mut impl Write, variables: Option<CssVariables>) -> Result<usize> {
         if let Some(vars) = &variables {
-            write!(w, "{}", vars).or_raise(|| ErrorKind::Io)?;
+            write!(w, "{}", vars).map_err(Error::Io)?;
         }
-        let blocks = self.styles.write_style_to(w).or_raise(|| ErrorKind::Io)?;
+        let blocks = self.styles.write_style_to(w).map_err(Error::Io)?;
         let blocks = if variables.is_some() { blocks.saturating_add(1) } else { blocks };
         Ok(blocks)
     }

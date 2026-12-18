@@ -25,7 +25,7 @@ impl PdfRenderer {
     /// Creates a new renderer with the given style configuration.
     ///
     /// Discovers a Chrome/Chromium executable on the system at construction
-    /// time. Returns [`ErrorKind::ChromeNotFound`](crate::error::ErrorKind::ChromeNotFound)
+    /// time. Returns [`Error::ChromeNotFound`](crate::error::Error::ChromeNotFound)
     /// if no suitable browser is available.
     pub fn new(styles: StyleConfig) -> Result<Self> {
         styles.try_into()

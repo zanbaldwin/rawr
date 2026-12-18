@@ -10,9 +10,8 @@ pub(crate) mod variables;
 
 #[cfg(feature = "pdf")]
 pub(crate) use self::variables::CssVariables;
-use crate::error::{ErrorKind, Result};
+use crate::error::{Error, Result};
 use crate::style::assets::Builtins;
-use exn::ResultExt;
 use std::borrow::Cow;
 use std::io::{Read, Result as IoResult, Write};
 use std::{fs::File, path::Path};
@@ -72,13 +71,13 @@ impl StyleConfig {
 
     /// Appends a builtin stylesheet by name.
     ///
-    /// Returns [`ErrorKind::AssetNotFound`](crate::error::ErrorKind::AssetNotFound)
+    /// Returns [`Error::AssetNotFound`](crate::error::Error::AssetNotFound)
     /// if `name` does not match any embedded asset. Use [`list_builtins()`](Self::list_builtins)
     /// to discover available names.
     pub fn with_builtin(mut self, name: impl AsRef<str>) -> Result<Self> {
         let name = name.as_ref();
         if !Builtins::exists(name) {
-            exn::bail!(ErrorKind::AssetNotFound(Builtins::identifier(name)));
+            return Err(Error::AssetNotFound(Builtins::identifier(name)));
         }
         self.styles.push(Style::Builtin(name.to_string()));
         Ok(self)
@@ -91,11 +90,11 @@ impl StyleConfig {
     pub fn with_file(mut self, path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
         if !path.exists() {
-            exn::bail!(ErrorKind::AssetNotFound(path.display().to_string()));
+            return Err(Error::AssetNotFound(path.display().to_string()));
         }
-        let mut file = File::open(path).or_raise(|| ErrorKind::Io)?;
+        let mut file = File::open(path).map_err(Error::Io)?;
         let mut buf = String::new();
-        file.read_to_string(&mut buf).or_raise(|| ErrorKind::Io)?;
+        file.read_to_string(&mut buf).map_err(Error::Io)?;
         self.styles.push(Style::UserContent(buf));
         Ok(self)
     }

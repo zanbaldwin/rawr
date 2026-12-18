@@ -50,7 +50,7 @@ regex!(
 selector!(CHAPTER_META_GROUP_SELECTOR, "div#chapters > div.meta.group");
 #[cfg(feature = "chapters")]
 selector!(CHAPTER_HEADING_SELECTOR, "h2.heading");
-#[cfg(feature = "chapters")]
+selector!(CHAPTERS_SELECTOR, "div#chapters");
 selector!(SINGLE_CHAPTER_SELECTOR, "div#chapters > div.userstuff");
 #[cfg(feature = "chapters")]
 selector!(CHAPTER_ENDNOTES_SELECTOR, r#"div#chapters > div[id^="endnotes"]"#);

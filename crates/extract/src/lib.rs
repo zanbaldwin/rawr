@@ -4,12 +4,14 @@ pub mod error;
 mod extract;
 pub mod models;
 mod truncate;
+mod words;
 
 use crate::error::{ErrorKind, Result};
 pub use crate::extract::{Datalist, Extractor, Stats, is_valid};
 use crate::models::Version;
 pub use crate::truncate::{ESTIMATED_HEADER_SIZE_BYTES, MAX_HEADER_SIZE_BYTES, header_end, safe_html_truncate};
 use exn::ResultExt;
+use std::ops::Deref;
 use time::UtcDateTime;
 use tracing::instrument;
 
@@ -32,6 +34,11 @@ pub fn extract(html: impl AsRef<[u8]>) -> Result<Version> {
             value: html.len().to_string(),
         })?,
         extracted_at: UtcDateTime::now(),
-        metadata: Extractor::from_long_html(html).metadata()?,
+        metadata: match Extractor::from_long_html(html).metadata() {
+            Err(error) if matches!(error.deref(), ErrorKind::ContentRequired) => {
+                Extractor::from_html(html).metadata()?
+            },
+            result => result?,
+        },
     })
 }

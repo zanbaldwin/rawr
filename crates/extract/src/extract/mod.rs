@@ -93,10 +93,33 @@ impl Extractor {
             language: datalist.language(),
             // Datalist -> Stats
             chapters: stats.chapters()?,
-            words: stats.words()?,
+            words: match stats.words()? {
+                Some(words) => words,
+                None => self.counted_words()?,
+            },
             published,
             last_modified,
         })
+    }
+
+    /// Counts the words in the chapter bodies the same way AO3 does.
+    ///
+    /// Requires the complete (non-truncated) HTML; returns 0 for a document
+    /// without chapter bodies.
+    #[must_use]
+    pub fn count_words(&self) -> u64 {
+        self.document
+            .select(&consts::SINGLE_CHAPTER_SELECTOR)
+            .flat_map(|body| body.text())
+            .map(crate::words::count_words)
+            .sum()
+    }
+
+    fn counted_words(&self) -> Result<u64> {
+        if self.document.select(&consts::CHAPTERS_SELECTOR).next().is_none() {
+            exn::bail!(ErrorKind::ContentRequired);
+        }
+        Ok(self.count_words())
     }
 
     fn work_id(&self) -> Result<u64> {
@@ -232,6 +255,50 @@ mod tests {
         let summary =
             summary_of(r#"<blockquote class="userstuff"><p>Hi<img src="x.png"/></p><script>x</script></blockquote>"#);
         assert_eq!(summary.as_deref(), Some("<p>Hi</p>"));
+    }
+
+    fn work(stats: &str, chapters: &str) -> String {
+        format!(
+            r#"<html><body><div id="preface"><p class="message"><a href="https://archiveofourown.org/works/123">link</a></p><div class="meta"><dl class="tags"><dt>Stats:</dt><dd>{stats}</dd></dl><h1>Title</h1></div></div>{chapters}</body></html>"#
+        )
+    }
+
+    const BLANK_WORDS: &str = "Published: 2024-01-02\n Words: \n Chapters: 1/1";
+    const CHAPTERS: &str = r#"<div id="chapters" class="userstuff"><div class="meta group"><h2 class="heading">Not counted</h2></div><div class="userstuff"><p>Hel<em>lo</em> world, it's one-word.</p></div></div>"#;
+
+    #[test]
+    fn words_from_stats_are_not_counted() {
+        let html = work("Published: 2024-01-02\n Words: 1,234\n Chapters: 1/1", CHAPTERS);
+        assert_eq!(Extractor::from_html(html).metadata().unwrap().words, 1234);
+    }
+
+    #[test]
+    fn blank_words_are_counted_from_the_chapters() {
+        let extractor = Extractor::from_html(work(BLANK_WORDS, CHAPTERS));
+        // Text nodes: "Hel", "lo", " world, it's one-word."
+        assert_eq!(extractor.count_words(), 5);
+        assert_eq!(extractor.metadata().unwrap().words, 5);
+    }
+
+    #[test]
+    fn blank_words_without_chapter_text_are_zero() {
+        let html = work(BLANK_WORDS, r#"<div id="chapters" class="userstuff"></div>"#);
+        assert_eq!(Extractor::from_html(html).metadata().unwrap().words, 0);
+    }
+
+    #[test]
+    fn blank_words_in_a_header_require_the_content() {
+        let html = work(BLANK_WORDS, CHAPTERS);
+        let error = Extractor::from_long_html(&html).metadata().unwrap_err();
+        assert_eq!(*error, ErrorKind::ContentRequired);
+        assert_eq!(crate::extract(&html).unwrap().metadata.words, 5);
+    }
+
+    #[test]
+    fn missing_words_label_is_an_error() {
+        let html = work("Published: 2024-01-02\n Chapters: 1/1", CHAPTERS);
+        let error = Extractor::from_html(html).metadata().unwrap_err();
+        assert_eq!(*error, ErrorKind::MissingField("word_count"));
     }
 
     #[test]

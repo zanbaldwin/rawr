@@ -36,6 +36,10 @@ pub enum ErrorKind {
         /// Details about the parsing failure.
         value: String,
     },
+    /// The word count is empty and must be counted from the chapters, but
+    /// the HTML does not contain them. Extract again from the full document.
+    #[display("the word count is empty and the HTML does not contain the chapters")]
+    ContentRequired,
 }
 
 impl ErrorKind {

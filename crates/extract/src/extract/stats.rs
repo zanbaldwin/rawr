@@ -37,16 +37,21 @@ impl Stats {
         Ok(ChapterCount { written: current, total })
     }
 
-    /// Extracts word count from stats.
+    /// Extracts word count from stats. `None` when AO3 left the count empty.
     #[instrument(level = "trace")]
-    pub fn words(&self) -> Result<u64> {
-        let captures =
-            consts::WORDS_REGEX.captures(&self.text).ok_or_raise(|| ErrorKind::MissingField("word_count"))?;
+    pub fn words(&self) -> Result<Option<u64>> {
+        let Some(captures) = consts::WORDS_REGEX.captures(&self.text) else {
+            if self.text.contains("Words:") {
+                return Ok(None);
+            }
+            exn::bail!(ErrorKind::MissingField("word_count"));
+        };
         let word_str = captures.get(1).unwrap().as_str().replace(',', "");
-        word_str.parse::<u64>().or_raise(|| ErrorKind::ParseError {
+        let words = word_str.parse::<u64>().or_raise(|| ErrorKind::ParseError {
             field: "word_count",
             value: "invalid word count".to_string(),
-        })
+        })?;
+        Ok(Some(words))
     }
 
     /// Extracts dates (published, last_modified) from stats.

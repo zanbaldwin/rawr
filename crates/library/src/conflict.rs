@@ -6,6 +6,7 @@ use crate::scan::Scan;
 use crate::scan::error::ScanError;
 use crate::scan::file::scan_file_inner;
 use rawr_cache::Repository;
+use rawr_extract::error::Error as ExtractError;
 use rawr_extract::models::Version;
 use rawr_storage::file::{FileInfo, HashState, Processed};
 use rawr_storage::{BackendHandle, ValidPath};
@@ -37,8 +38,10 @@ pub(crate) enum ConflictResolution {
 ///
 /// **Resolution strategy:**
 /// 1. If the existing file isn't cached, scan it first. If scanning fails
-///    because the file is invalid ([`MetadataError::Extract`]), indicate that
-///    the existing file can be deleted to yield the slot.
+///    because the file is not an AO3 download
+///    ([`InvalidDocument`](ExtractError::InvalidDocument)), indicate that the
+///    existing file can be deleted to yield the slot. A valid download that
+///    fails extraction for another reason is never deleted.
 /// 2. If both files share the same content hash, they're duplicates — indicate
 ///    the incoming file can be deleted.
 /// 3. Otherwise, recursively [`organize_file_inner`] the existing file to
@@ -62,7 +65,7 @@ pub(crate) async fn handle_conflict<S: HashState>(
             // We scanned the target file and now it's cached, ready for conflict resolution.
             Ok(Scan { file, version, .. }) => (file, version),
             // The target file doesn't exist in the cache, and when we tried to perform a scan, it wasn't valid.
-            Err(ScanError::Metadata(MetadataError::Extract(_))) => {
+            Err(ScanError::Metadata(MetadataError::Extract(ExtractError::InvalidDocument(_)))) => {
                 return Ok(Some(ConflictResolution::DiscardExisting));
             },
             // An operational error occured during scanning.

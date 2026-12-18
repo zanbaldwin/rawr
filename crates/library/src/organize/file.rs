@@ -6,6 +6,7 @@ use crate::scan::error::ScanError;
 use crate::scan::{Scan, file::scan_file_inner};
 use futures::{AsyncWriteExt, io::copy as async_copy};
 use rawr_cache::Repository;
+use rawr_extract::error::Error as ExtractError;
 use rawr_storage::error::Error as StorageError;
 use rawr_storage::file::{FileInfo, HashState};
 use rawr_storage::{BackendHandle, ValidPath};
@@ -84,8 +85,8 @@ pub(crate) async fn organize_file_inner<S: HashState>(
         None => match scan_file_inner(backend, cache, file).await {
             // We scanned the file and now it's cached.
             Ok(Scan { file, version, .. }) => (file, version),
-            // The file doesn't exist in the cache and, when we tried to perform a scan, it wasn't valid.
-            Err(ScanError::Metadata(MetadataError::Extract(_))) => {
+            // The file doesn't exist in the cache and, when we tried to perform a scan, it wasn't an AO3 download.
+            Err(ScanError::Metadata(MetadataError::Extract(ExtractError::InvalidDocument(_)))) => {
                 backend.delete(&file_path).await?;
                 return Ok(Action::CleanedUp(file_path.to_string()));
             },
@@ -160,4 +161,44 @@ pub(crate) async fn organize_file_inner<S: HashState>(
         from: file.path.to_string(),
         to: correct_location.into(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::PathGenerator;
+    use rawr_cache::Database;
+    use rawr_storage::backend::MockBackend;
+    use std::sync::Arc;
+
+    const BROKEN_WORK: &[u8] = br#"<html><body><div id="preface"><p class="message"><a href="https://archiveofourown.org/works/123">link</a></p></div></body></html>"#;
+
+    async fn organize_one(name: &str, html: &[u8]) -> (BackendHandle, Result<Action, FileError<OrganizeError>>) {
+        let db = Database::connect_in_memory().await.unwrap();
+        let cache = Repository::from(&db);
+        let backend: BackendHandle = Arc::new(MockBackend::with_data(vec![(name, html.to_vec())]).await);
+        let template: PathGenerator = "{{ work }}".parse().unwrap();
+        let ctx = Context::new(template, None, None::<BackendHandle>, false);
+        let file = backend.stat(&ValidPath::new(name).unwrap()).await.unwrap();
+        let result = organize_file(&backend, &cache, &ctx, file).await;
+        (backend, result)
+    }
+
+    #[tokio::test]
+    async fn deletes_an_uncached_file_that_is_not_a_work() {
+        let (backend, result) = organize_one("notes.html", b"<html><body>not a work</body></html>").await;
+        assert!(matches!(result, Ok(Action::CleanedUp(_))));
+        assert!(!backend.exists(&ValidPath::new("notes.html").unwrap()).await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn keeps_an_uncached_work_that_fails_extraction() {
+        let (backend, result) = organize_one("broken.html", BROKEN_WORK).await;
+        let Err(error) = result else { panic!("organising a broken work succeeded") };
+        assert!(matches!(
+            error.source,
+            OrganizeError::Scan(ScanError::Metadata(MetadataError::Extract(ExtractError::MissingField(_))))
+        ));
+        assert!(backend.exists(&ValidPath::new("broken.html").unwrap()).await.unwrap());
+    }
 }

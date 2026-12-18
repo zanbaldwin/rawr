@@ -1,7 +1,6 @@
 use crate::consts;
-use crate::error::{ErrorKind, Result};
+use crate::error::{Error, Result};
 use crate::models::ChapterCount;
-use exn::{OptionExt, ResultExt};
 use time::{Date, Month};
 use tracing::instrument;
 
@@ -17,10 +16,9 @@ impl Stats {
     /// Extracts chapter information from stats.
     #[instrument(level = "trace")]
     pub fn chapters(&self) -> Result<ChapterCount> {
-        let captures =
-            consts::CHAPTERS_REGEX.captures(&self.text).ok_or_raise(|| ErrorKind::MissingField("chapters"))?;
+        let captures = consts::CHAPTERS_REGEX.captures(&self.text).ok_or(Error::MissingField("chapters"))?;
         let current_str = captures.get(1).unwrap().as_str().replace(',', "");
-        let current: u32 = current_str.parse::<u32>().or_raise(|| ErrorKind::ParseError {
+        let current: u32 = current_str.parse::<u32>().map_err(|_| Error::ParseError {
             field: "chapters",
             value: "invalid chapter count".to_string(),
         })?;
@@ -29,7 +27,7 @@ impl Stats {
             None
         } else {
             let total_clean = total_str.replace(',', "");
-            Some(total_clean.parse::<u32>().or_raise(|| ErrorKind::ParseError {
+            Some(total_clean.parse::<u32>().map_err(|_| Error::ParseError {
                 field: "chapters",
                 value: "invalid total chapters".to_string(),
             })?)
@@ -44,10 +42,10 @@ impl Stats {
             if self.text.contains("Words:") {
                 return Ok(None);
             }
-            exn::bail!(ErrorKind::MissingField("word_count"));
+            return Err(Error::MissingField("word_count"));
         };
         let word_str = captures.get(1).unwrap().as_str().replace(',', "");
-        let words = word_str.parse::<u64>().or_raise(|| ErrorKind::ParseError {
+        let words = word_str.parse::<u64>().map_err(|_| Error::ParseError {
             field: "word_count",
             value: "invalid word count".to_string(),
         })?;
@@ -60,23 +58,23 @@ impl Stats {
         let mut published: Option<Date> = None;
         let mut last_modified: Option<Date> = None;
         for captures in consts::DATE_REGEX.captures_iter(&self.text) {
-            let year: i32 = captures.get(2).unwrap().as_str().parse::<i32>().or_raise(|| ErrorKind::ParseError {
+            let year: i32 = captures.get(2).unwrap().as_str().parse::<i32>().map_err(|_| Error::ParseError {
                 field: "date-year",
                 value: "invalid year number".to_string(),
             })?;
-            let month: u8 = captures.get(3).unwrap().as_str().parse::<u8>().or_raise(|| ErrorKind::ParseError {
+            let month: u8 = captures.get(3).unwrap().as_str().parse::<u8>().map_err(|_| Error::ParseError {
                 field: "date-month",
                 value: "invalid month number".to_string(),
             })?;
-            let day: u8 = captures.get(4).unwrap().as_str().parse::<u8>().or_raise(|| ErrorKind::ParseError {
+            let day: u8 = captures.get(4).unwrap().as_str().parse::<u8>().map_err(|_| Error::ParseError {
                 field: "date-day",
                 value: "invalid date number".to_string(),
             })?;
-            let month = Month::try_from(month).or_raise(|| ErrorKind::ParseError {
+            let month = Month::try_from(month).map_err(|_| Error::ParseError {
                 field: "date",
                 value: "invalid month".to_string(),
             })?;
-            let date = Date::from_calendar_date(year, month, day).or_raise(|| ErrorKind::ParseError {
+            let date = Date::from_calendar_date(year, month, day).map_err(|_| Error::ParseError {
                 field: "date",
                 value: "invalid date".to_string(),
             })?;
@@ -86,7 +84,7 @@ impl Stats {
                 _ => {},
             }
         }
-        let published = published.ok_or_raise(|| ErrorKind::MissingField("published"))?;
+        let published = published.ok_or(Error::MissingField("published"))?;
         // For single-chapter works that were never updated, last_modified equals published
         let last_modified = last_modified.unwrap_or(published);
         Ok((published, last_modified))

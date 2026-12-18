@@ -10,10 +10,9 @@ use std::str::FromStr;
 
 pub use self::data::Datalist;
 pub use self::stats::Stats;
-use crate::error::{Error, ErrorKind, Result};
+use crate::error::{Error, Result};
 use crate::models::{Author, Metadata};
 use crate::{MAX_HEADER_SIZE_BYTES, consts, header_end, safe_html_truncate};
-use exn::{OptionExt, ResultExt};
 use html5ever::driver;
 use scraper::{Html, HtmlTreeSink};
 use tendril::TendrilSink;
@@ -74,14 +73,14 @@ impl Extractor {
     pub fn metadata(&self) -> Result<Metadata> {
         // Always attempt extraction of the Work ID first, it's
         // equivalent to quickly checking the HTML document validity.
-        let work_id = self.work_id().or_raise(|| ErrorKind::InvalidDocument)?;
+        let work_id = self.work_id().map_err(|e| Error::InvalidDocument(Box::new(e)))?;
         let datalist = self.datalist();
         let stats = datalist.stats()?;
         let (published, last_modified) = stats.dates()?;
         Ok(Metadata {
             // Main Document
             work_id,
-            title: self.title().or_raise(|| ErrorKind::MissingField("title"))?,
+            title: self.title()?,
             authors: self.authors(),
             summary: self.summary(),
             // Datalist
@@ -117,7 +116,7 @@ impl Extractor {
 
     fn counted_words(&self) -> Result<u64> {
         if self.document.select(&consts::CHAPTERS_SELECTOR).next().is_none() {
-            exn::bail!(ErrorKind::ContentRequired);
+            return Err(Error::ContentRequired);
         }
         Ok(self.count_words())
     }
@@ -128,13 +127,13 @@ impl Extractor {
                 && let Some(captures) = consts::WORK_URL_REGEX.captures(href)
                 && let Some(id_str) = captures.get(1)
             {
-                return id_str.as_str().parse::<u64>().or_raise(|| ErrorKind::ParseError {
+                return id_str.as_str().parse::<u64>().map_err(|_| Error::ParseError {
                     field: "work_id",
                     value: id_str.as_str().to_string(),
                 });
             }
         }
-        exn::bail!(ErrorKind::MissingField("id"));
+        Err(Error::MissingField("id"))
     }
 
     fn title(&self) -> Result<String> {
@@ -143,7 +142,7 @@ impl Extractor {
             .next()
             .map(|el| el.text().collect::<String>().trim().to_string())
             .filter(|s| !s.is_empty())
-            .ok_or_raise(|| ErrorKind::MissingField("title"))
+            .ok_or(Error::MissingField("title"))
     }
 
     fn authors(&self) -> Vec<Author> {
@@ -290,7 +289,7 @@ mod tests {
     fn blank_words_in_a_header_require_the_content() {
         let html = work(BLANK_WORDS, CHAPTERS);
         let error = Extractor::from_long_html(&html).metadata().unwrap_err();
-        assert_eq!(*error, ErrorKind::ContentRequired);
+        assert_eq!(error, Error::ContentRequired);
         assert_eq!(crate::extract(&html).unwrap().metadata.words, 5);
     }
 
@@ -298,7 +297,7 @@ mod tests {
     fn missing_words_label_is_an_error() {
         let html = work("Published: 2024-01-02\n Chapters: 1/1", CHAPTERS);
         let error = Extractor::from_html(html).metadata().unwrap_err();
-        assert_eq!(*error, ErrorKind::MissingField("word_count"));
+        assert_eq!(error, Error::MissingField("word_count"));
     }
 
     #[test]

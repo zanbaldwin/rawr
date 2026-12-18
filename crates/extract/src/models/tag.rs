@@ -1,5 +1,5 @@
 use super::sanitize;
-use crate::error::{Error, ErrorKind};
+use crate::error::Error;
 use std::fmt::{Display, Formatter, Result as FmtResult};
 use std::str::FromStr;
 
@@ -47,7 +47,7 @@ impl FromStr for TagKind {
             "relationship" => Self::Relationship,
             "character" => Self::Character,
             "freeform" => Self::Freeform,
-            _ => exn::bail!(ErrorKind::ParseError { field: "tag_kind", value: s.to_string() }),
+            _ => return Err(Error::ParseError { field: "tag_kind", value: s.to_string() }),
         })
     }
 }

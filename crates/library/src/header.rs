@@ -1,11 +1,10 @@
 use exn::{Exn, ResultExt};
 use futures::io::AsyncRead;
 use rawr_asyncutils::PeekableReader;
-use rawr_extract::error::ErrorKind as ExtractErrorKind;
+use rawr_extract::error::Error as ExtractError;
 use rawr_extract::models::Metadata;
 use rawr_extract::{ESTIMATED_HEADER_SIZE_BYTES, Extractor, MAX_HEADER_SIZE_BYTES, header_end, is_valid};
 use std::error::Error;
-use std::ops::Deref;
 
 /// The most decompressed HTML to hold in memory to count the words of a
 /// work. A compressed file can decompress to much more than its own size.
@@ -42,7 +41,7 @@ where
     }
     let from_header = Extractor::from_long_html(peekable.head()).metadata();
     match from_header {
-        Err(error) if matches!(error.deref(), ExtractErrorKind::ContentRequired) => {
+        Err(error @ ExtractError::ContentRequired) => {
             let document = peekable.peek(MAX_COUNTED_DOCUMENT_SIZE_BYTES + 1).await.or_raise(read_failed)?;
             if document.len() > MAX_COUNTED_DOCUMENT_SIZE_BYTES {
                 return Err(error).or_raise(extract_failed);
@@ -83,7 +82,7 @@ mod tests {
         assert!(html.len() > MAX_HEADER_SIZE_BYTES);
         let mut peekable = PeekableReader::new(Cursor::new(html.into_bytes()));
         let error = read_metadata(&mut peekable, || ErrorKind::Compression, || ErrorKind::Extract).await.unwrap_err();
-        assert!(matches!(error.deref(), ErrorKind::Extract));
+        assert!(matches!(*error, ErrorKind::Extract));
         assert_eq!(peekable.head().len(), ESTIMATED_HEADER_SIZE_BYTES);
     }
 
@@ -91,6 +90,6 @@ mod tests {
     async fn refuses_to_buffer_a_document_over_the_limit() {
         let body = "word ".repeat(MAX_COUNTED_DOCUMENT_SIZE_BYTES / 5 + 1);
         let error = read(work_without_word_count(&body)).await.unwrap_err();
-        assert!(matches!(error.deref(), ErrorKind::Extract));
+        assert!(matches!(*error, ErrorKind::Extract));
     }
 }

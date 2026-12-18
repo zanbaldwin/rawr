@@ -1,5 +1,5 @@
 use super::sanitize;
-use crate::error::{Error, ErrorKind};
+use crate::error::Error;
 use std::fmt::{Display, Formatter, Result as FmtResult};
 use std::str::FromStr;
 
@@ -49,10 +49,12 @@ impl FromStr for Warning {
             "majorcharacterdeath" => Self::MajorCharacterDeath,
             "underage" | "underagesex" => Self::Underage,
             "rapenoncon" | "noncon" => Self::NonCon,
-            _ => exn::bail!(ErrorKind::ParseError {
-                field: "warnings",
-                value: format!("unknown warning: {}", s)
-            }),
+            _ => {
+                return Err(Error::ParseError {
+                    field: "warnings",
+                    value: format!("unknown warning: {}", s),
+                });
+            },
         })
     }
 }

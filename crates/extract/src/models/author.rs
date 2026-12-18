@@ -1,4 +1,4 @@
-use crate::error::{Error, ErrorKind};
+use crate::error::Error;
 use std::fmt::{Display, Formatter, Result as FmtResult};
 use std::str::FromStr;
 
@@ -23,7 +23,7 @@ impl FromStr for Author {
         let t = |c| ['(', ')'].contains(&c) || c.is_whitespace();
         let s = s.trim_matches(t);
         if s.is_empty() {
-            return Err(ErrorKind::ParseError { field: "author", value: s.to_string() }.into());
+            return Err(Error::ParseError { field: "author", value: s.to_string() });
         }
         match s.rsplit_once(" (") {
             None => Ok(Self::new(s, None::<&str>)),

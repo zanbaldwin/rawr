@@ -2955,8 +2955,6 @@ version = "0.3.1"
 dependencies = [
  "blake3",
  "crc32fast",
- "derive_more",
- "exn",
  "html5ever",
  "memchr",
  "rawr-xhtml",
@@ -2966,6 +2964,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tendril",
+ "thiserror",
  "time",
  "tracing",
 ]

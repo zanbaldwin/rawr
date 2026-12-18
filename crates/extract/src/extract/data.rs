@@ -1,8 +1,7 @@
 use super::Stats;
 use crate::consts;
-use crate::error::{ErrorKind, Result};
+use crate::error::{Error, Result};
 use crate::models::{Fandom, Language, Rating, SeriesPosition, Tag, TagKind, Warning};
-use exn::{OptionExt, ResultExt};
 use scraper::{ElementRef, Html};
 use std::collections::{HashMap, HashSet};
 
@@ -67,7 +66,7 @@ impl<'a> Datalist<'a> {
 
 impl<'a> Datalist<'a> {
     pub fn stats(&self) -> Result<Stats> {
-        Ok(Stats::new(self.extract_text(&["Stats"]).ok_or_raise(|| ErrorKind::MissingField("Stats"))?))
+        Ok(Stats::new(self.extract_text(&["Stats"]).ok_or(Error::MissingField("Stats"))?))
     }
 
     pub fn fandoms(&self) -> Vec<Fandom> {
@@ -114,9 +113,7 @@ impl<'a> Datalist<'a> {
     }
 
     pub fn rating(&self) -> Result<Option<Rating>> {
-        self.extract_text(&["Rating"])
-            .map(|s| s.parse::<Rating>().or_raise(|| ErrorKind::ParseError { field: "rating", value: s }))
-            .transpose()
+        self.extract_text(&["Rating"]).map(|s| s.parse::<Rating>()).transpose()
     }
 
     pub fn warnings(&self) -> Vec<Warning> {

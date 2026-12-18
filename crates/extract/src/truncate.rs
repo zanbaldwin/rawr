@@ -89,7 +89,8 @@ mod tests {
 
     #[test]
     fn header_end_finds_the_chapters() {
-        let html = br#"<div id="preface"><dl class="tags"></dl></div><div id="chapters" class="userstuff"><p>Hi</p></div>"#;
+        let html =
+            br#"<div id="preface"><dl class="tags"></dl></div><div id="chapters" class="userstuff"><p>Hi</p></div>"#;
         let end = header_end(html).unwrap();
         assert!(html[..end].ends_with(b"</dl></div>"));
         assert!(html[end..].starts_with(b"<div id=\"chapters\""));

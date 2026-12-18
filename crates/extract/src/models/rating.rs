@@ -1,5 +1,5 @@
 use super::sanitize;
-use crate::error::{Error, ErrorKind};
+use crate::error::Error;
 use std::fmt::{Display, Formatter, Result as FmtResult};
 use std::str::FromStr;
 
@@ -56,10 +56,12 @@ impl FromStr for Rating {
             "m" | "mature" => Self::Mature,
             "e" | "explicit" => Self::Explicit,
             "n" | "notrated" => Self::NotRated,
-            _ => exn::bail!(ErrorKind::ParseError {
-                field: "rating",
-                value: format!("unknown rating: {}", s)
-            }),
+            _ => {
+                return Err(Error::ParseError {
+                    field: "rating",
+                    value: format!("unknown rating: {}", s),
+                });
+            },
         })
     }
 }

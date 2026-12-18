@@ -66,7 +66,7 @@ pub(crate) async fn organize_file_inner<S: HashState>(
     depth: Vec<ValidPath>,
 ) -> OrganizeResult<Action> {
     if file.target != backend.name() {
-        exn::bail!(OrganizeErrorKind::Storage);
+        exn::bail!(OrganizeErrorKind::WrongTarget);
     }
 
     if !backend.exists(&file.path).await.or_raise(|| OrganizeErrorKind::Storage)? {

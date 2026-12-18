@@ -62,7 +62,7 @@ impl LocalBackend {
             // and it's not worth the hassle of making the constructor async.
             sync_create_dir(root_path).map_err(ErrorKind::Io)?;
         } else {
-            exn::bail!(ErrorKind::PermissionDenied(root_str.to_string()));
+            exn::bail!(ErrorKind::NotFound(root_str.to_string()));
         }
         opendal::install_default();
         let builder = Fs::default().root(root_str);

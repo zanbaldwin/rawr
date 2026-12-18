@@ -21,6 +21,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 ///
 /// ### Operational Errors
 /// - [`ErrorKind::Template`]
+/// - [`ErrorKind::WrongTarget`]
 /// - [`ErrorKind::Conflict`]
 ///
 /// ### Dependency Errors
@@ -30,6 +31,9 @@ pub type Result<T> = std::result::Result<T, Error>;
 ///   implicit scan of an unknown file.
 #[derive(Debug, Display, Error)]
 pub enum ErrorKind {
+    /// The file belongs to a different storage target than the backend.
+    #[display("the file belongs to a different storage target")]
+    WrongTarget,
     /// A cache lookup or update via [`rawr_cache::Repository`] failed.
     #[display("could not update the library cache")]
     Cache,

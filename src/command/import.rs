@@ -1,7 +1,7 @@
 use super::Command;
 use crate::context::{AppContext, BackendPurpose};
-use crate::error::Result;
-use crate::output::{Reason, format_pair_line};
+use crate::error::{BoxError, Result, batch_failed, one_line};
+use crate::output::{Reason, format_error, format_pair_line};
 use async_stream::stream;
 use clap::Args;
 use directories::UserDirs;
@@ -10,6 +10,8 @@ use miette::IntoDiagnostic;
 use rawr_compress::Compression;
 use rawr_compress::cli::Preference;
 use rawr_library::RECOMMENDED_MAX_CONCURRENCY;
+use rawr_library::error::MetadataError;
+use rawr_library::import::error::ImportError;
 use rawr_library::import::{Import, import_file};
 use rawr_output::{Line, Loudness, PALETTE, Piece, Pipe};
 use rawr_storage::backend::is_html_path;
@@ -106,12 +108,14 @@ impl Command for ImportCommand {
                         tasks.spawn(async move {
                             let _permit = semaphore.acquire().await.expect("semaphore closed");
                             let source_compression = Compression::from_path(&source_path);
-                            let reader = AsyncFile::open(&source_path)
-                                .await
-                                .map_err(|e| miette::miette!("Failed to open '{}': {e}", source_path.display()))?
-                                .compat();
-                            let import = import_file(&backend, &cache, &lib_ctx, source_compression, reader).await.into_diagnostic()?;
-                            Ok::<_, miette::Report>((source_path, import))
+                            let result: std::result::Result<Import, BoxError> =
+                                match AsyncFile::open(&source_path).await {
+                                    Ok(file) => import_file(&backend, &cache, &lib_ctx, source_compression, file.compat())
+                                        .await
+                                        .map_err(Into::into),
+                                    Err(e) => Err(e.into()),
+                                };
+                            (source_path, result)
                         });
                     },
                     None => {
@@ -123,8 +127,9 @@ impl Command for ImportCommand {
                 },
 
                 Some(result) = tasks.join_next(), if !tasks.is_empty() => {
-                    match result.expect("import task panicked") {
-                        Ok((source_path, import)) => {
+                    let (source_path, result) = result.expect("import task panicked");
+                    match result {
+                        Ok(import) => {
                             let (reason, file, version) = match &import {
                                 Import::NewImport(f, v) => (Reason::Added, f, v),
                                 Import::Upgrade(f, v) => (Reason::Upgraded, f, v),
@@ -137,8 +142,14 @@ impl Command for ImportCommand {
                                 tracing::info!(path = %source_path.display(), error = %e, "failed to delete source file");
                             }
                         },
-                        Err(_) => {
+                        Err(error) => {
                             error_count += 1;
+                            let reason = match error.downcast_ref::<ImportError>() {
+                                Some(ImportError::Metadata(MetadataError::Extract(_))) => Reason::InvalidFile,
+                                _ => Reason::Failed,
+                            };
+                            let shown = source_path.display().to_string();
+                            ctx.output.print_to(Pipe::Err, &format_error(reason, shown.as_str(), one_line(&*error)));
                         },
                     }
                     bar.inc(1);
@@ -160,14 +171,7 @@ impl Command for ImportCommand {
         }
 
         if error_count > 0 {
-            ctx.output.print_to(
-                Pipe::Err,
-                &Line::new([
-                    ("WARN: ", &PALETTE.warning).into(),
-                    (format!("{error_count} file(s) failed during import"),).into(),
-                ])
-                .with_volume(Loudness::Shout),
-            );
+            return Err(batch_failed(error_count, "import"));
         }
         Ok(ExitCode::SUCCESS)
     }

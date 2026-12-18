@@ -1,10 +1,12 @@
 use super::Command;
 use crate::context::{AppContext, BackendPurpose};
-use crate::error::Result;
+use crate::error::{Result, batch_failed, one_line};
+use crate::output::{Reason, format_error};
 use clap::Args;
 use futures::StreamExt;
 use miette::IntoDiagnostic;
 use rawr_compress::cli::Preference;
+use rawr_library::organize::error::OrganizeError;
 use rawr_library::organize::{Action, OrganizeEvent, organize};
 use rawr_output::{Line, Loudness, PALETTE, Piece, Pipe};
 use similar::{ChangeTag, TextDiff};
@@ -66,22 +68,20 @@ impl Command for OrganizeCommand {
                 Ok(OrganizeEvent::Complete) => {
                     bar.finish();
                 },
-                Err(_) => {
+                Err(error) => {
                     error_count += 1;
+                    let reason = match &error.source {
+                        OrganizeError::Conflict(_) | OrganizeError::Unresolvable => Reason::Conflict,
+                        _ => Reason::Failed,
+                    };
+                    ctx.output.print_to(Pipe::Err, &format_error(reason, error.path.as_str(), one_line(&error.source)));
                     bar.inc(1);
                 },
             }
         }
 
         if error_count > 0 {
-            ctx.output.print_to(
-                Pipe::Err,
-                &Line::new([
-                    ("WARN: ", &PALETTE.warning).into(),
-                    (format!("{error_count} file(s) failed during organize"),).into(),
-                ])
-                .with_volume(Loudness::Shout),
-            );
+            return Err(batch_failed(error_count, "organise"));
         }
         Ok(ExitCode::SUCCESS)
     }

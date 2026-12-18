@@ -1,11 +1,10 @@
 use super::File;
 use super::context::ExportContext;
-use crate::error::Result;
-use crate::output::{Reason, format_pair_line};
-use miette::IntoDiagnostic;
+use crate::error::{BoxError, Result, batch_failed, one_line};
+use crate::output::{Reason, format_error, format_pair_line};
 use rawr_extract::Extractor;
 use rawr_extract::models::Version;
-use rawr_output::{Line, Loudness, PALETTE, Pipe};
+use rawr_output::Pipe;
 use rawr_render::EpubRenderer;
 use rawr_render::epub::EpubInput;
 use std::process::ExitCode;
@@ -36,39 +35,42 @@ pub(crate) async fn export(mut ctx: ExportContext<'_>, works: Vec<(Version, Vec<
             continue 'work;
         };
 
-        let compressed = ctx.load.read(&file.path).await.into_diagnostic()?;
-        let html = file.compression.decompress(&compressed).into_diagnostic()?;
-        let metadata = version.metadata.clone();
-        let export_path = ctx.path_generator.generate(&version, "epub", None).into_diagnostic()?;
-        let renderer = Arc::clone(&renderer);
-        let epub_temp = tokio::task::spawn_blocking(move || {
-            let chapters = Extractor::from_html(&html).chapters_xhtml();
-            renderer.render(&EpubInput { metadata, chapters })
-        })
-        .await
-        .expect("render task panicked")
-        .into_diagnostic()?;
-        let epub_bytes = tokio::fs::read(epub_temp.path())
-            .await
-            .map_err(|e| miette::miette!("Failed to read rendered EPUB: {e}"))?;
-        ctx.save.write(&export_path, &epub_bytes).await.into_diagnostic()?;
-        let line = format_pair_line(Reason::Added, &file, &version, ctx.fandoms);
-        ctx.output.print_to(Pipe::Out, &line);
+        match export_one(&ctx, &renderer, &version, &file).await {
+            Ok(()) => ctx.output.print_to(Pipe::Out, &format_pair_line(Reason::Added, &file, &version, ctx.fandoms)),
+            Err(error) => {
+                error_count += 1;
+                ctx.output.print_to(Pipe::Err, &format_error(Reason::Failed, file.path.as_str(), one_line(&*error)));
+            },
+        }
         bar.inc(1);
     }
 
     bar.finish();
 
     if error_count > 0 {
-        ctx.output.print_to(
-            Pipe::Err,
-            &Line::new([
-                ("WARN: ", &PALETTE.warning).into(),
-                (format!("{error_count} file(s) failed during export"),).into(),
-            ])
-            .with_volume(Loudness::Shout),
-        );
+        return Err(batch_failed(error_count, "export"));
     }
-
     Ok(ExitCode::SUCCESS)
+}
+
+async fn export_one(
+    ctx: &ExportContext<'_>,
+    renderer: &Arc<EpubRenderer>,
+    version: &Version,
+    file: &File,
+) -> std::result::Result<(), BoxError> {
+    let compressed = ctx.load.read(&file.path).await?;
+    let html = file.compression.decompress(&compressed)?;
+    let metadata = version.metadata.clone();
+    let export_path = ctx.path_generator.generate(version, "epub", None)?;
+    let renderer = Arc::clone(renderer);
+    let epub_temp = tokio::task::spawn_blocking(move || {
+        let chapters = Extractor::from_html(&html).chapters_xhtml();
+        renderer.render(&EpubInput { metadata, chapters })
+    })
+    .await
+    .expect("render task panicked")?;
+    let epub_bytes = tokio::fs::read(epub_temp.path()).await?;
+    ctx.save.write(&export_path, &epub_bytes).await?;
+    Ok(())
 }

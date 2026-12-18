@@ -1,12 +1,14 @@
 use super::Command;
 use crate::context::{AppContext, BackendPurpose};
-use crate::error::Result;
-use crate::output::{Reason, format_pair_line};
+use crate::error::{Result, batch_failed, one_line};
+use crate::output::{Reason, format_error, format_pair_line};
 use clap::Args;
 use futures::StreamExt;
 use miette::IntoDiagnostic;
+use rawr_library::error::MetadataError;
+use rawr_library::scan::error::ScanError;
 use rawr_library::scan::{ScanEffort, ScanEvent, scan};
-use rawr_output::{Line, Loudness, PALETTE, Piece, Pipe};
+use rawr_output::Pipe;
 use rawr_storage::BackendHandle;
 use rawr_storage::backend::HtmlOnlyBackend;
 use std::pin::pin;
@@ -58,23 +60,20 @@ impl Command for ScanCommand {
                     discovery.finish_and_clear();
                     bar.finish();
                 },
-                Err(_) => {
+                Err(error) => {
                     error_count += 1;
+                    let reason = match &error.source {
+                        ScanError::Metadata(MetadataError::Extract(_)) => Reason::InvalidFile,
+                        _ => Reason::Failed,
+                    };
+                    ctx.output.print_to(Pipe::Err, &format_error(reason, error.path.as_str(), one_line(&error.source)));
                     bar.inc(1);
                 },
             }
         }
 
         if error_count > 0 {
-            ctx.output.print_to(
-                Pipe::Err,
-                &Line::new([
-                    ("warning:", &PALETTE.warning).into(),
-                    Piece::space(),
-                    (format!("{error_count} file(s) failed during scan"),).into(),
-                ])
-                .with_volume(Loudness::Shout),
-            );
+            return Err(batch_failed(error_count, "scan"));
         }
         Ok(ExitCode::SUCCESS)
     }

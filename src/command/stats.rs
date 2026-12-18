@@ -1,6 +1,6 @@
 use super::Command;
 use crate::context::{AppContext, BackendPurpose};
-use crate::error::Result;
+use crate::error::{BoxError, Result, one_line};
 use crate::output::{format_bytes, format_number};
 use clap::Args;
 use console::Style;
@@ -53,14 +53,12 @@ fn merge_fandom_aliases(all: Vec<(String, u64)>, config: &FandomConfig, top: u8)
 
 /// Load the read log. Read tracking is optional, so the caller treats an
 /// error as a warning rather than failing the command.
-async fn load_reads(ctx: &AppContext) -> std::result::Result<ReadLog, String> {
-    let backend = match ctx.get_backend_by_purpose(BackendPurpose::Reads).await {
-        Ok(Some(backend)) => backend,
-        Ok(None) => return Ok(ReadLog::default()),
-        Err(e) => return Err(e.to_string()),
+async fn load_reads(ctx: &AppContext) -> std::result::Result<ReadLog, BoxError> {
+    let Some(backend) = rawr_app::backend_by_purpose(&ctx.config, BackendPurpose::Reads, ctx.dry_run).await? else {
+        return Ok(ReadLog::default());
     };
-    let path = ValidPath::new(&ctx.config.library.reads).map_err(|e| e.to_string())?;
-    ReadLog::load(&backend, &path).await.map_err(|e| e.to_string())
+    let path = ValidPath::new(&ctx.config.library.reads)?;
+    Ok(ReadLog::load(&backend, &path).await?)
 }
 
 /// Works read, full reads and chapter-update reads, counting only works
@@ -141,13 +139,13 @@ impl Command for StatsCommand {
                 Some((works, library.len() as u64 - works, full, updates))
             },
             Ok(_) => None,
-            Err(message) => {
+            Err(error) => {
                 ctx.output.print_to(
                     Pipe::Err,
                     &Line::new([
                         ("warning:", &PALETTE.warning).into(),
                         Piece::space(),
-                        (format!("read history skipped: {message}"),).into(),
+                        (format!("read history skipped: {}", one_line(&*error)),).into(),
                     ])
                     .with_volume(Loudness::Shout),
                 );

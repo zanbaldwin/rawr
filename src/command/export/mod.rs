@@ -11,12 +11,12 @@ use self::epub::export as export_epub;
 use self::pdf::export as export_pdf;
 use super::Command;
 use crate::context::AppContext;
-use crate::error::Result;
-use crate::output::Picker;
+use crate::error::{Result, one_line};
+use crate::output::{Picker, Reason, format_error};
 use clap::Args;
 use rawr_config::models::StyleFormat;
 use rawr_extract::models::Version;
-use rawr_output::{Line, Loudness, PALETTE, Pipe};
+use rawr_output::Pipe;
 use rawr_storage::file::{FileInfo, Processed};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -63,62 +63,87 @@ impl Command for ExportCommand {
         let ctx = ExportContext::try_from_app(ctx, self.format.styles()).await?;
         let limit = self.show.unwrap_or(DEFAULT_LIMIT);
 
-        let selections = if self.works.is_empty() {
-            Picker::interact(ctx.load.name(), Arc::clone(&ctx.cache), Arc::clone(&ctx.output), ctx.fandoms, limit)
-                .await?
+        let (selections, unresolved) = if self.works.is_empty() {
+            let picked =
+                Picker::interact(ctx.load.name(), Arc::clone(&ctx.cache), Arc::clone(&ctx.output), ctx.fandoms, limit)
+                    .await?;
+            (picked, 0)
         } else {
             resolve_work_refs(&ctx, &self.works).await
         };
 
         match self.format {
             #[cfg(feature = "pdf")]
-            ExportFormat::Pdf => export_pdf(ctx, selections).await,
+            ExportFormat::Pdf => export_pdf(ctx, selections, unresolved).await,
             #[cfg(feature = "epub")]
-            ExportFormat::Epub => export_epub(ctx, selections).await,
+            ExportFormat::Epub => export_epub(ctx, selections, unresolved).await,
         }
     }
 }
 
-async fn resolve_work_refs(ctx: &ExportContext<'_>, works: &[WorkRef]) -> Vec<(Version, Vec<File>)> {
+/// Returns the works found, and how many could not be found.
+async fn resolve_work_refs(ctx: &ExportContext<'_>, works: &[WorkRef]) -> (Vec<(Version, Vec<File>)>, u64) {
     let mut resolved = Vec::new();
+    let mut unresolved = 0;
     for work_ref in works {
         match resolve_one(ctx, work_ref).await {
             Ok(pair) => resolved.push(pair),
-            Err(msg) => {
-                ctx.output.print_to(
-                    Pipe::Err,
-                    &Line::new([("\u{2717} ", &PALETTE.danger).into(), (msg,).into()]).with_volume(Loudness::Shout),
-                );
+            Err(error) => {
+                unresolved += 1;
+                ctx.output.print_to(Pipe::Err, &format_error(Reason::Failed, None, one_line(&error)));
             },
         }
     }
-    resolved
+    (resolved, unresolved)
 }
 
-async fn resolve_one(ctx: &ExportContext<'_>, work_ref: &WorkRef) -> std::result::Result<(Version, Vec<File>), String> {
+/// A requested work that export could not find.
+#[derive(Debug, thiserror::Error)]
+enum ResolveError {
+    #[error("work {0} is not in the library")]
+    WorkNotFound(u64),
+    #[error("work {id} has no version with CRC32 {crc:08x}")]
+    VersionNotFound { id: u64, crc: u32 },
+    #[error("\"{path}\" is not in target \"{target}\"")]
+    PathNotFound { path: String, target: String },
+    #[error("could not look up {work} in the library cache")]
+    Cache {
+        work: String,
+        #[source]
+        source: rawr_cache::error::Error,
+    },
+}
+
+async fn resolve_one(
+    ctx: &ExportContext<'_>,
+    work_ref: &WorkRef,
+) -> std::result::Result<(Version, Vec<File>), ResolveError> {
     match work_ref {
         WorkRef::BestWork(id) => ctx
             .cache
             .get_best_for_work_id(*id)
             .await
-            .map_err(|e| format!("Work {id}: {e}"))?
-            .ok_or_else(|| format!("Work {id} not found in library")),
+            .map_err(|source| ResolveError::Cache { work: format!("work {id}"), source })?
+            .ok_or(ResolveError::WorkNotFound(*id)),
         WorkRef::WorkVersion(id, crc) => ctx
             .cache
             .get_by_work_id(*id)
             .await
-            .map_err(|e| format!("Work {id}: {e}"))?
+            .map_err(|source| ResolveError::Cache { work: format!("work {id}"), source })?
             .into_iter()
             .find(|(version, _)| version.crc32 == *crc)
-            .ok_or_else(|| format!("Work {id} has no version with CRC32 {crc:08x}")),
+            .ok_or(ResolveError::VersionNotFound { id: *id, crc: *crc }),
         WorkRef::FilePath(path) => {
             let target = ctx.load.name();
             ctx.cache
                 .get_by_target_path(target, path.as_str())
                 .await
-                .map_err(|e| format!("\"{path}\": {e}"))?
+                .map_err(|source| ResolveError::Cache { work: format!("\"{path}\""), source })?
                 .map(|(file, version)| (version, vec![file]))
-                .ok_or_else(|| format!("\"{path}\" not found in target \"{target}\""))
+                .ok_or_else(|| ResolveError::PathNotFound {
+                    path: path.clone(),
+                    target: target.to_string(),
+                })
         },
     }
 }

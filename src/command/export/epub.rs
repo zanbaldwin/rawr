@@ -10,13 +10,18 @@ use rawr_render::epub::EpubInput;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-pub(crate) async fn export(mut ctx: ExportContext<'_>, works: Vec<(Version, Vec<File>)>) -> Result<ExitCode> {
+/// `unresolved` counts the requested works that could not be found.
+pub(crate) async fn export(
+    mut ctx: ExportContext<'_>,
+    works: Vec<(Version, Vec<File>)>,
+    unresolved: u64,
+) -> Result<ExitCode> {
     let styles = std::mem::take(&mut ctx.styles);
     let renderer = Arc::new(EpubRenderer::new(styles));
 
     let bar = ctx.output.progress_bar("Exporting");
     bar.set_length(works.len() as u64);
-    let mut error_count: u64 = 0;
+    let mut error_count = unresolved;
 
     'work: for (version, files) in works {
         let mut selected = None;

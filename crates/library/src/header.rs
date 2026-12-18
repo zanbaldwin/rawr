@@ -3,7 +3,7 @@ use futures::io::AsyncRead;
 use rawr_asyncutils::PeekableReader;
 use rawr_extract::error::ErrorKind as ExtractErrorKind;
 use rawr_extract::models::Metadata;
-use rawr_extract::{ESTIMATED_HEADER_SIZE_BYTES, Extractor, MAX_HEADER_SIZE_BYTES, header_end};
+use rawr_extract::{ESTIMATED_HEADER_SIZE_BYTES, Extractor, MAX_HEADER_SIZE_BYTES, header_end, is_valid};
 use std::error::Error;
 use std::ops::Deref;
 
@@ -13,6 +13,9 @@ const MAX_COUNTED_DOCUMENT_SIZE_BYTES: usize = 64 * 1024 * 1024;
 
 /// Peeks at the HTML until the whole header is in the buffer, then extracts
 /// the metadata from it. The peeked bytes stay in `peekable`.
+///
+/// The peek grows past [`ESTIMATED_HEADER_SIZE_BYTES`] only for a valid AO3
+/// download, because the work link is always at the start of the header.
 ///
 /// A work without a word count needs its chapters to count the words, so
 /// the whole document is read into the buffer for it. The extraction fails
@@ -30,6 +33,9 @@ where
     loop {
         let head = peekable.peek(limit).await.or_raise(read_failed)?;
         if header_end(head).is_some() || head.len() < limit || limit >= MAX_HEADER_SIZE_BYTES {
+            break;
+        }
+        if limit == ESTIMATED_HEADER_SIZE_BYTES && !is_valid(head) {
             break;
         }
         limit = (limit * 2).min(MAX_HEADER_SIZE_BYTES);
@@ -69,6 +75,16 @@ mod tests {
     async fn counts_the_words_of_a_work_without_word_count() {
         let metadata = read(work_without_word_count("one two three")).await.unwrap();
         assert_eq!(metadata.words, 3);
+    }
+
+    #[tokio::test]
+    async fn reads_only_the_estimate_of_an_invalid_document() {
+        let html = format!("<html><body>{}</body></html>", "<p>not a work</p>".repeat(MAX_HEADER_SIZE_BYTES / 8));
+        assert!(html.len() > MAX_HEADER_SIZE_BYTES);
+        let mut peekable = PeekableReader::new(Cursor::new(html.into_bytes()));
+        let error = read_metadata(&mut peekable, || ErrorKind::Compression, || ErrorKind::Extract).await.unwrap_err();
+        assert!(matches!(error.deref(), ErrorKind::Extract));
+        assert_eq!(peekable.head().len(), ESTIMATED_HEADER_SIZE_BYTES);
     }
 
     #[tokio::test]

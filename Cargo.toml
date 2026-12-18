@@ -23,7 +23,6 @@ crc32fast = "^1.5"
 csv = "^1.4"
 dialoguer = { version = "^0.12.1", default-features = false }
 directories = "^6.0"
-exn = "^0.4.0"
 figment = "^0.10.19"
 flate2 = "^1.1"
 futures = { version = "^0.3.34", default-features = false }
@@ -108,7 +107,6 @@ clap = { workspace = true, features = ["derive", "env"] }
 console = { workspace = true }
 dialoguer = { workspace = true }
 directories = { workspace = true }
-exn = { workspace = true }
 futures = { workspace = true, features = ["std"] }
 indicatif = { workspace = true, features = ["unicode-width"] }
 miette = { workspace = true, features = ["fancy"] }

@@ -4,6 +4,7 @@ use crate::error::Result;
 use crate::output::{Reason, format_pair_line};
 use clap::Args;
 use futures::StreamExt;
+use miette::IntoDiagnostic;
 use rawr_library::scan::{ScanEffort, ScanEvent, scan};
 use rawr_output::{Line, Loudness, PALETTE, Piece, Pipe};
 use rawr_storage::BackendHandle;
@@ -28,7 +29,7 @@ impl Command for ScanCommand {
             )
         })?;
         let backend: BackendHandle = Arc::new(HtmlOnlyBackend::new(import_backend));
-        let mut stream = pin!(scan(&backend, &ctx.cache, None::<&str>)?);
+        let mut stream = pin!(scan(&backend, &ctx.cache, None::<&str>).into_diagnostic()?);
 
         let discovery = ctx.output.spinner("Discovering…");
         let bar = ctx.output.progress_bar("Scanning");

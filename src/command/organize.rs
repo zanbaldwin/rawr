@@ -3,6 +3,7 @@ use crate::context::{AppContext, BackendPurpose};
 use crate::error::Result;
 use clap::Args;
 use futures::StreamExt;
+use miette::IntoDiagnostic;
 use rawr_compress::cli::Preference;
 use rawr_library::organize::{Action, OrganizeEvent, organize};
 use rawr_output::{Line, Loudness, PALETTE, Piece, Pipe};
@@ -29,7 +30,7 @@ pub(crate) struct OrganizeCommand {
 }
 impl Command for OrganizeCommand {
     async fn execute(&self, ctx: &mut AppContext) -> Result<ExitCode> {
-        let compression = match Preference::from_flags(self.compress.clone(), self.no_compress)? {
+        let compression = match Preference::from_flags(self.compress.clone(), self.no_compress).into_diagnostic()? {
             Preference::Explicit(c) => Some(c),
             Preference::Implicit => Some(ctx.config.library.compression),
             Preference::NotSpecified => None,

@@ -4,6 +4,7 @@ use crate::error::Result;
 use crate::output::{format_bytes, format_number};
 use clap::Args;
 use console::Style;
+use miette::IntoDiagnostic;
 use rawr_config::models::FandomConfig;
 use rawr_output::{Line, Loudness, PALETTE, Piece, Pipe};
 use rawr_reads::ReadLog;
@@ -118,7 +119,7 @@ fn row_with_counts<'a>(
 impl Command for StatsCommand {
     async fn execute(&self, ctx: &mut AppContext) -> Result<ExitCode> {
         let target = &ctx.config.library.targets.import;
-        let stats = ctx.cache.stats(target, self.top).await?;
+        let stats = ctx.cache.stats(target, self.top).await.into_diagnostic()?;
 
         if stats.works == 0 {
             ctx.output.print_to(
@@ -134,7 +135,8 @@ impl Command for StatsCommand {
 
         let reads = match load_reads(ctx).await {
             Ok(log) if !log.entries().is_empty() => {
-                let library: HashSet<u64> = ctx.cache.list_all_work_ids_for_target(target).await?.into_iter().collect();
+                let library: HashSet<u64> =
+                    ctx.cache.list_all_work_ids_for_target(target).await.into_diagnostic()?.into_iter().collect();
                 let (works, full, updates) = read_counts(&log, &library);
                 Some((works, library.len() as u64 - works, full, updates))
             },

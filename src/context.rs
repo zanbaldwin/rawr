@@ -1,5 +1,6 @@
 use crate::cli::Cli;
 use crate::error::Result;
+use miette::IntoDiagnostic;
 use rawr_cache::{Database, Repository};
 use rawr_compress::Compression;
 use rawr_config::error::ConstraintViolation;
@@ -24,10 +25,10 @@ pub(crate) struct AppContext {
 impl AppContext {
     pub async fn build(cli: &Cli, output: Arc<dyn Output>) -> Result<(Self, Vec<ConstraintViolation>)> {
         if let Some(ref cwd) = cli.cwd {
-            std::env::set_current_dir(cwd)?;
+            std::env::set_current_dir(cwd).into_diagnostic()?;
         }
-        let (loaded_from, config, warnings) = Config::load::<PathBuf>(cli.config.clone())?;
-        let database = Database::connect(config.library.cache.relative()).await?;
+        let (loaded_from, config, warnings) = Config::load::<PathBuf>(cli.config.clone()).into_diagnostic()?;
+        let database = Database::connect(config.library.cache.relative()).await.into_diagnostic()?;
         let cache = Repository::new(database.pool().clone(), cli.dry_run);
         let ctx = Self {
             config,
@@ -46,18 +47,20 @@ impl AppContext {
 }
 impl AppContext {
     pub(crate) async fn get_backend_by_purpose(&self, purpose: BackendPurpose) -> Result<Option<BackendHandle>> {
-        Ok(rawr_app::backend_by_purpose(&self.config, purpose, self.dry_run).await?)
+        rawr_app::backend_by_purpose(&self.config, purpose, self.dry_run).await.into_diagnostic()
     }
 
     pub(crate) async fn get_backend_by_name(&self, name: impl AsRef<str>) -> Result<BackendHandle> {
-        Ok(rawr_app::backend_by_name(&self.config, name, self.dry_run).await?)
+        rawr_app::backend_by_name(&self.config, name, self.dry_run).await.into_diagnostic()
     }
 
     pub async fn get_library_context(
         &self,
         compression: impl Into<Option<Compression>>,
     ) -> Result<Arc<LibraryContext>> {
-        Ok(Arc::new(rawr_app::library_context(&self.config, compression, self.dry_run).await?))
+        Ok(Arc::new(
+            rawr_app::library_context(&self.config, compression, self.dry_run).await.into_diagnostic()?,
+        ))
     }
 }
 

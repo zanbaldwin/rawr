@@ -1,6 +1,7 @@
 use crate::error::Result;
 use crate::output::util::format_pair_pieces;
 use console::Key;
+use miette::IntoDiagnostic;
 use rawr_cache::Repository;
 use rawr_config::models::FandomConfig;
 use rawr_extract::models::Version;
@@ -36,7 +37,7 @@ impl<'a> Picker<'a> {
             output.print_to(PICKER_PIPE, &line.with_volume(Loudness::Shout));
             return Ok(Vec::new());
         }
-        let works = WorkEntry::build(cache.list_recent_works_for_target(target, limit).await?);
+        let works = WorkEntry::build(cache.list_recent_works_for_target(target, limit).await.into_diagnostic()?);
         if works.is_empty() {
             let line = Line::new([Piece::fixed(
                 "No works found in the library. Run `rawr scan` or `rawr import` first.",
@@ -45,7 +46,7 @@ impl<'a> Picker<'a> {
             output.print_to(PICKER_PIPE, &line.with_volume(Loudness::Shout));
             return Ok(Vec::new());
         }
-        let (_guard, term) = output.alt(PICKER_PIPE)?;
+        let (_guard, term) = output.alt(PICKER_PIPE).into_diagnostic()?;
         let term_err = |e: std::io::Error| miette::miette!("Terminal error: {e}");
         let mut state = Self {
             fandoms: fandoms.into(),

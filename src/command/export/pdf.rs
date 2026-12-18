@@ -2,6 +2,7 @@ use super::File;
 use super::context::ExportContext;
 use crate::error::Result;
 use crate::output::{Reason, format_pair_line};
+use miette::IntoDiagnostic;
 use rawr_extract::models::Version;
 use rawr_output::{Line, Loudness, PALETTE, Pipe};
 use rawr_render::{CssVariables, PdfRenderer};
@@ -10,7 +11,7 @@ use std::sync::Arc;
 
 pub(crate) async fn export(mut ctx: ExportContext<'_>, works: Vec<(Version, Vec<File>)>) -> Result<ExitCode> {
     let styles = std::mem::take(&mut ctx.styles);
-    let renderer = Arc::new(PdfRenderer::new(styles)?);
+    let renderer = Arc::new(PdfRenderer::new(styles).into_diagnostic()?);
 
     let bar = ctx.output.progress_bar("Exporting");
     bar.set_length(works.len() as u64);
@@ -33,17 +34,18 @@ pub(crate) async fn export(mut ctx: ExportContext<'_>, works: Vec<(Version, Vec<
             continue 'work;
         };
 
-        let compressed = ctx.load.read(&file.path).await?;
-        let html = file.compression.decompress(&compressed)?;
+        let compressed = ctx.load.read(&file.path).await.into_diagnostic()?;
+        let html = file.compression.decompress(&compressed).into_diagnostic()?;
         let vars = CssVariables::from(&version.metadata);
         let renderer = Arc::clone(&renderer);
         let pdf_temp = tokio::task::spawn_blocking(move || renderer.render_slice(&html, Some(vars)))
             .await
-            .expect("render task panicked")?;
+            .expect("render task panicked")
+            .into_diagnostic()?;
         let pdf_bytes =
             tokio::fs::read(pdf_temp.path()).await.map_err(|e| miette::miette!("Failed to read rendered PDF: {e}"))?;
-        let export_path = ctx.path_generator.generate(&version, "pdf", None)?;
-        ctx.save.write(&export_path, &pdf_bytes).await?;
+        let export_path = ctx.path_generator.generate(&version, "pdf", None).into_diagnostic()?;
+        ctx.save.write(&export_path, &pdf_bytes).await.into_diagnostic()?;
         let line = format_pair_line(Reason::Added, &file, &version, ctx.fandoms);
         ctx.output.print_to(Pipe::Out, &line);
         bar.inc(1);

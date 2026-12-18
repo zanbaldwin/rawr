@@ -13,6 +13,7 @@ use crate::context::AppContext;
 use crate::error::Result;
 use clap::{CommandFactory, Parser};
 use console::Term;
+use miette::IntoDiagnostic;
 use rawr_config::error::ConstraintViolation;
 use rawr_output::{IntoLines, Line, Loudness, PALETTE, Piece, Pipe, PrintingOutput};
 use std::process::ExitCode;
@@ -22,9 +23,19 @@ use std::sync::Arc;
 static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
 #[tokio::main]
-async fn main() -> Result<ExitCode> {
+async fn main() -> ExitCode {
     let cli = Cli::parse();
     init_tracing(is_server(&cli));
+    match run(cli).await {
+        Ok(exit) => exit,
+        Err(report) => {
+            eprintln!("Error: {report:?}");
+            ExitCode::FAILURE
+        },
+    }
+}
+
+async fn run(cli: Cli) -> Result<ExitCode> {
     let output = Arc::new(PrintingOutput::new(cli.color, cli.verbose, cli.quiet));
 
     // Init runs before context building (no config required).
@@ -39,25 +50,25 @@ async fn main() -> Result<ExitCode> {
     // config warnings above, before defaulting back to printing the help screen
     // when no subcommand is specified.
     let Some(command) = cli.command else {
-        Cli::command().print_help()?;
+        let printed = Cli::command().print_help().into_diagnostic();
         context.shutdown().await;
-        return Ok(ExitCode::from(2));
+        return printed.map(|()| ExitCode::from(2));
     };
 
     let exit = match command {
         Commands::Init(_) => unreachable!(),
-        Commands::Scan(command) => command.execute(&mut context).await?,
-        Commands::Import(command) => command.execute(&mut context).await?,
-        Commands::Organize(command) => command.execute(&mut context).await?,
+        Commands::Scan(command) => command.execute(&mut context).await,
+        Commands::Import(command) => command.execute(&mut context).await,
+        Commands::Organize(command) => command.execute(&mut context).await,
         #[cfg(feature = "_render")]
-        Commands::Export(command) => command.execute(&mut context).await?,
-        Commands::Stats(command) => command.execute(&mut context).await?,
+        Commands::Export(command) => command.execute(&mut context).await,
+        Commands::Stats(command) => command.execute(&mut context).await,
         #[cfg(feature = "web")]
-        Commands::Serve(command) => command.execute(&mut context).await?,
+        Commands::Serve(command) => command.execute(&mut context).await,
     };
 
     context.shutdown().await;
-    Ok(exit)
+    exit
 }
 
 fn print_context(ctx: &AppContext, warnings: &[ConstraintViolation]) {

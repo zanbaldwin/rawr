@@ -2,6 +2,7 @@ use super::File;
 use super::context::ExportContext;
 use crate::error::Result;
 use crate::output::{Reason, format_pair_line};
+use miette::IntoDiagnostic;
 use rawr_extract::Extractor;
 use rawr_extract::models::Version;
 use rawr_output::{Line, Loudness, PALETTE, Pipe};
@@ -35,21 +36,22 @@ pub(crate) async fn export(mut ctx: ExportContext<'_>, works: Vec<(Version, Vec<
             continue 'work;
         };
 
-        let compressed = ctx.load.read(&file.path).await?;
-        let html = file.compression.decompress(&compressed)?;
+        let compressed = ctx.load.read(&file.path).await.into_diagnostic()?;
+        let html = file.compression.decompress(&compressed).into_diagnostic()?;
         let metadata = version.metadata.clone();
-        let export_path = ctx.path_generator.generate(&version, "epub", None)?;
+        let export_path = ctx.path_generator.generate(&version, "epub", None).into_diagnostic()?;
         let renderer = Arc::clone(&renderer);
         let epub_temp = tokio::task::spawn_blocking(move || {
             let chapters = Extractor::from_html(&html).chapters_xhtml();
             renderer.render(&EpubInput { metadata, chapters })
         })
         .await
-        .expect("render task panicked")?;
+        .expect("render task panicked")
+        .into_diagnostic()?;
         let epub_bytes = tokio::fs::read(epub_temp.path())
             .await
             .map_err(|e| miette::miette!("Failed to read rendered EPUB: {e}"))?;
-        ctx.save.write(&export_path, &epub_bytes).await?;
+        ctx.save.write(&export_path, &epub_bytes).await.into_diagnostic()?;
         let line = format_pair_line(Reason::Added, &file, &version, ctx.fandoms);
         ctx.output.print_to(Pipe::Out, &line);
         bar.inc(1);

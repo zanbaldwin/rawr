@@ -1,11 +1,12 @@
 use super::Command;
 use crate::context::{AppContext, BackendPurpose};
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::output::{Reason, format_pair_line};
 use async_stream::stream;
 use clap::Args;
 use directories::UserDirs;
 use futures::{Stream, StreamExt};
+use miette::IntoDiagnostic;
 use rawr_compress::Compression;
 use rawr_compress::cli::Preference;
 use rawr_library::RECOMMENDED_MAX_CONCURRENCY;
@@ -53,7 +54,7 @@ pub(crate) struct ImportCommand {
 
 impl Command for ImportCommand {
     async fn execute(&self, ctx: &mut AppContext) -> Result<ExitCode> {
-        let compression = match Preference::from_flags(self.compress.clone(), self.no_compress)? {
+        let compression = match Preference::from_flags(self.compress.clone(), self.no_compress).into_diagnostic()? {
             Preference::Explicit(c) => Some(c),
             Preference::Implicit => Some(ctx.config.library.compression),
             Preference::NotSpecified => None,
@@ -109,8 +110,8 @@ impl Command for ImportCommand {
                                 .await
                                 .map_err(|e| miette::miette!("Failed to open '{}': {e}", source_path.display()))?
                                 .compat();
-                            let import = import_file(&backend, &cache, &lib_ctx, source_compression, reader).await?;
-                            Ok::<_, Error>((source_path, import))
+                            let import = import_file(&backend, &cache, &lib_ctx, source_compression, reader).await.into_diagnostic()?;
+                            Ok::<_, miette::Report>((source_path, import))
                         });
                     },
                     None => {

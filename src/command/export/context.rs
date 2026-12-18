@@ -1,5 +1,6 @@
 use crate::context::{AppContext, BackendPurpose};
 use crate::error::Result;
+use miette::IntoDiagnostic;
 use rawr_cache::Repository;
 use rawr_config::models::{FandomConfig, StyleFormat};
 use rawr_library::PathGenerator;
@@ -49,7 +50,7 @@ pub(crate) struct ExportContext<'a> {
 impl<'a> ExportContext<'a> {
     /// `format` chooses the stylesheets (`library.styles`).
     pub(crate) async fn try_from_app(ctx: &'a AppContext, format: StyleFormat) -> Result<Self> {
-        let path_generator = rawr_app::export_path_generator(&ctx.config)?;
+        let path_generator = rawr_app::export_path_generator(&ctx.config).into_diagnostic()?;
 
         Ok(Self {
             load: ctx.get_backend_by_purpose(BackendPurpose::Import).await?.ok_or_else(|| {
@@ -63,7 +64,7 @@ impl<'a> ExportContext<'a> {
                 )
             })?,
             cache: Arc::new(ctx.cache.clone()),
-            styles: rawr_app::styles_for(&ctx.config, format)?,
+            styles: rawr_app::styles_for(&ctx.config, format).into_diagnostic()?,
             path_generator,
             output: Arc::clone(&ctx.output),
             fandoms: &ctx.config.fandoms,

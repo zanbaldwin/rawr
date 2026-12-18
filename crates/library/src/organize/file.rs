@@ -55,7 +55,7 @@ pub async fn organize_file<S: HashState>(
     let path = file.path.clone();
     organize_file_inner(backend, cache, ctx, file, vec![])
         .await
-        .map_err(|source| FileError::new("organise", path, source))
+        .map_err(|source| FileError::new("organise", backend.name(), path, source))
 }
 
 /// Inner implementation that carries a `depth` stack for cycle detection

@@ -60,7 +60,9 @@ pub async fn scan_file<S: HashState>(
     file: FileInfo<S>,
 ) -> Result<Scan, FileError<ScanError>> {
     let path = file.path.clone();
-    scan_file_inner(backend, cache, file).await.map_err(|source| FileError::new("scan", path, source))
+    scan_file_inner(backend, cache, file)
+        .await
+        .map_err(|source| FileError::new("scan", backend.name(), path, source))
 }
 
 pub(crate) async fn scan_file_inner<S: HashState>(

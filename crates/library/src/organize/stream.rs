@@ -59,7 +59,7 @@ pub fn organize<'a>(
         let files = match cache.list_files_for_target(backend.name()).await {
             Ok(f) => f,
             Err(e) => {
-                yield Err(FileError::new("organise", backend.name(), OrganizeError::Cache(e)));
+                yield Err(FileError::new("organise", backend.name(), backend.name(), OrganizeError::Cache(e)));
                 return;
             },
         };
@@ -76,7 +76,7 @@ pub fn organize<'a>(
                 let path = file.path.clone();
                 organize_file_inner(&backend, &cache, &ctx, file, vec![])
                     .await
-                    .map_err(|e| FileError::new("organise", path, e))
+                    .map_err(|e| FileError::new("organise", backend.name(), path, e))
             });
         }
         while let Some(result) = processing.join_next().await {

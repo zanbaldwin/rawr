@@ -3,20 +3,23 @@
 //! See `docs/ERRORS.md` for the conventions.
 
 /// A failure that affects one file. Names the operation and the file once,
-/// so the errors below it do not repeat the path.
+/// so the errors below it do not repeat the path. `target` names the storage
+/// target that holds the file; it is not part of the message.
 #[derive(Debug, thiserror::Error)]
 #[error("could not {operation} {path}")]
 pub struct FileError<E: std::error::Error + 'static> {
     pub operation: &'static str,
+    pub target: String,
     pub path: String,
     #[source]
     pub source: E,
 }
 
 impl<E: std::error::Error + 'static> FileError<E> {
-    pub(crate) fn new(operation: &'static str, path: impl ToString, source: E) -> Self {
+    pub(crate) fn new(operation: &'static str, target: &str, path: impl ToString, source: E) -> Self {
         Self {
             operation,
+            target: target.to_string(),
             path: path.to_string(),
             source,
         }

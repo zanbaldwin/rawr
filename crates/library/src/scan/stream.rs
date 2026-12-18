@@ -151,13 +151,13 @@ fn scan_inner<'a>(
                         processing.spawn(async move {
                             let _permit = semaphore.acquire().await.expect("semaphore closed");
                             let path = file.path.clone();
-                            scan_file_inner(&backend, &cache, file).await.map_err(|e| FileError::new("scan", path, e))
+                            scan_file_inner(&backend, &cache, file).await.map_err(|e| FileError::new("scan", backend.name(), path, e))
                         });
                         yield Ok(ScanEvent::FileDiscovered(path.into()));
                     },
                     Some(Err(e)) => {
                         let path = prefix.as_ref().map_or(backend.name(), |p| p.as_str());
-                        yield Err(FileError::new("scan", path, ScanError::List(e)));
+                        yield Err(FileError::new("scan", backend.name(), path, ScanError::List(e)));
                     },
                     None => {
                         discovery_complete = true;

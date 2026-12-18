@@ -15,7 +15,7 @@ pub async fn serve(bind: SocketAddr, state: AppState) -> std::io::Result<()> {
     let warm = state.clone();
     tokio::spawn(async move {
         if let Err(error) = warm.index.current(&warm.cache, &warm.target, &warm.fandoms, false).await {
-            tracing::warn!(error = ?error, "first index build failed");
+            tracing::warn!(error = %crate::error::one_line(&error), "first index build failed");
         }
     });
     let stats_db = state.stats_db.clone();

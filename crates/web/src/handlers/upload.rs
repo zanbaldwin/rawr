@@ -6,7 +6,7 @@
 //! always 200 with per-file outcomes once the request itself parsed.
 
 use crate::dto::{UploadOutcome, UploadResponse, UploadResult, UploadSummary, UploadedWork};
-use crate::error::{Error, Result};
+use crate::error::{Error, Result, one_line};
 use crate::state::AppState;
 use axum::Json;
 use axum::extract::{Multipart, State};
@@ -49,7 +49,7 @@ pub async fn upload(State(state): State<AppState>, mut multipart: Multipart) -> 
                 outcome
             },
             Err(error) => {
-                tracing::warn!(file = %filename, error = %error, "import failed");
+                tracing::warn!(file = %filename, error = %one_line(&error), "import failed");
                 summary.failed += 1;
                 // The deepest cause is the actual cause; the layers above
                 // it are routing labels.

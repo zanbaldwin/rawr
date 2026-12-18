@@ -9,7 +9,7 @@
 //! anything bumps the index generation, so the next sync rebuilds.
 
 use crate::dto::ScanStatusDto;
-use crate::error::Result;
+use crate::error::{Result, one_line};
 use crate::state::AppState;
 use axum::Json;
 use axum::extract::State;
@@ -113,14 +113,14 @@ async fn run_scan(state: &AppState) {
                     Err(error) => {
                         tracker.processed.fetch_add(1, Ordering::Relaxed);
                         tracker.errors.fetch_add(1, Ordering::Relaxed);
-                        tracing::warn!(error = %error, "scan: file failed");
+                        tracing::warn!(error = %one_line(&error), "scan: file failed");
                     },
                 }
             }
         },
         Err(error) => {
             tracker.errors.fetch_add(1, Ordering::Relaxed);
-            tracing::error!(error = %error, "scan could not start");
+            tracing::error!(error = %one_line(&error), "scan could not start");
         },
     }
     let status = tracker.status();

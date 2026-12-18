@@ -19,7 +19,7 @@
 //! per-representation.
 
 use crate::dto::{LibraryIndex, SUMMARIES_FORMAT, StorageStatsDto, summary_buckets};
-use crate::error::{Error, Result};
+use crate::error::{Error, Result, one_line};
 use axum::body::Bytes;
 use axum::http::HeaderMap;
 use axum::http::header;
@@ -256,7 +256,7 @@ impl IndexCache {
                 tokio::time::sleep_until(due).await;
             }
             if let Err(error) = this.rebuild(&cache, &target, &fandoms, false).await {
-                tracing::warn!(error = ?error, "background index rebuild failed");
+                tracing::warn!(error = %one_line(&error), "background index rebuild failed");
             }
             this.scheduled.store(false, Ordering::Release);
         });

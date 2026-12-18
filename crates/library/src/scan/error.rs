@@ -1,34 +1,28 @@
-//! Scan Error Types
+//! Error types for the [`scan`](super) module.
 //!
-//! This module provides structured errors using `exn` for automatic location
-//! tracking and error tree construction. See `ERRORS.md` for design rationale.
-//!
-//! TODO: Definitely going to refactor this later once I've written a few
-//!       more crates. Designing errors in Rust is **hard** and I don't want
-//!       to resort to anyhow+thiserror just because I don't want to deal with it.
+//! See `docs/ERRORS.md` for the conventions.
 
-use derive_more::{Display, Error};
+use crate::error::MetadataError;
 
-/// A library error with automatic location tracking.
-pub type Error = exn::Exn<ErrorKind>;
-/// Result type alias for library operations.
-pub type Result<T> = std::result::Result<T, Error>;
-
-/// Classifies the subsystem where a scan operation failed.
-#[derive(Debug, Display, Error)]
-pub enum ErrorKind {
+/// The step of a scan that failed.
+#[derive(Debug, thiserror::Error)]
+pub enum ScanError {
     /// A [`Repository`](rawr_cache::Repository) query or write failed.
-    #[display("could not query or update the library cache")]
-    Cache,
+    #[error("could not query or update the library cache")]
+    Cache(#[from] rawr_cache::error::Error),
     /// Reading from the [`BackendHandle`](rawr_storage::BackendHandle) failed.
-    #[display("could not read the file from storage")]
-    Storage,
+    #[error("could not read the file from storage")]
+    Storage(#[source] rawr_storage::error::Error),
+    /// The storage backend could not list its files.
+    #[error("could not list the files in storage")]
+    List(#[source] rawr_storage::error::Error),
     /// Decompressing file contents failed.
-    #[display("could not decompress the file")]
-    Compression,
-    /// Metadata extraction via [`rawr_extract`] failed.
-    #[display("could not read the work's metadata")]
-    Extract,
-    #[display("could not read the file")]
-    Io,
+    #[error("could not decompress the file")]
+    Compression(#[from] rawr_compress::error::Error),
+    /// The work's metadata could not be read from the file.
+    #[error(transparent)]
+    Metadata(#[from] MetadataError),
+    /// The rest of the file could not be read to hash it.
+    #[error("could not read the file")]
+    Io(#[from] std::io::Error),
 }

@@ -1,16 +1,14 @@
 use crate::Context;
 use crate::conflict::{ConflictResolution, handle_conflict, trash};
-use crate::error::{ErrorKind as LibraryErrorKind, Result as LibraryResult};
-use crate::organize::error::{ErrorKind as OrganizeErrorKind, Result as OrganizeResult};
-use crate::scan::error::ErrorKind as ScanErrorKind;
+use crate::error::{FileError, MetadataError};
+use crate::organize::error::OrganizeError;
+use crate::scan::error::ScanError;
 use crate::scan::{Scan, file::scan_file_inner};
-use exn::ResultExt;
 use futures::{AsyncWriteExt, io::copy as async_copy};
 use rawr_cache::Repository;
 use rawr_storage::error::Error as StorageError;
 use rawr_storage::file::{FileInfo, HashState};
 use rawr_storage::{BackendHandle, ValidPath};
-use std::ops::Deref;
 
 /// The outcome of (successfully) organizing a single file.
 ///
@@ -45,15 +43,18 @@ pub enum Action {
 /// resolution recursively relocates the occupant first.
 ///
 /// # Errors
-/// Returns [`Exn<LibraryErrorKind::Organize>`](LibraryErrorKind::Organize)
-/// raised from an inner [`Exn<OrganizeErrorKind>`](OrganizeErrorKind).
+/// Returns a [`FileError`] that names the file and holds the
+/// [`OrganizeError`] for the step that failed.
 pub async fn organize_file<S: HashState>(
     backend: &BackendHandle,
     cache: &Repository,
     ctx: &Context,
     file: FileInfo<S>,
-) -> LibraryResult<Action> {
-    organize_file_inner(backend, cache, ctx, file, vec![]).await.or_raise(|| LibraryErrorKind::Organize)
+) -> Result<Action, FileError<OrganizeError>> {
+    let path = file.path.clone();
+    organize_file_inner(backend, cache, ctx, file, vec![])
+        .await
+        .map_err(|source| FileError::new("organise", path, source))
 }
 
 /// Inner implementation that carries a `depth` stack for cycle detection
@@ -64,41 +65,39 @@ pub(crate) async fn organize_file_inner<S: HashState>(
     ctx: &Context,
     file: FileInfo<S>,
     depth: Vec<ValidPath>,
-) -> OrganizeResult<Action> {
+) -> Result<Action, OrganizeError> {
     if file.target != backend.name() {
-        exn::bail!(OrganizeErrorKind::WrongTarget);
+        return Err(OrganizeError::WrongTarget);
     }
 
-    if !backend.exists(&file.path).await.or_raise(|| OrganizeErrorKind::Storage)? {
-        cache.delete_by_target_path(&file.target, &file.path).await.or_raise(|| OrganizeErrorKind::Cache)?;
+    if !backend.exists(&file.path).await? {
+        cache.delete_by_target_path(&file.target, &file.path).await?;
         return Ok(Action::CleanedUp(file.path.to_string()));
     }
 
     let file_path = file.path.clone();
-    let (file, version) =
-        match cache.get_by_target_path(&file.target, &file_path).await.or_raise(|| OrganizeErrorKind::Cache)? {
-            Some(r) => r,
-            // File not in cache, we need to scan it first to get the metadata for
-            // path generation. This is NOT the intended use-case (organizing files
-            // not already in cache), but the function is public, so...
-            None => match scan_file_inner(backend, cache, file).await {
-                // We scanned the file and now it's cached.
-                Ok(Scan { file, version, .. }) => (file, version),
-                // The file doesn't exist in the cache and, when we tried to perform a scan, it wasn't valid.
-                Err(e) if matches!(e.deref(), ScanErrorKind::Extract) => {
-                    backend.delete(&file_path).await.or_raise(|| OrganizeErrorKind::Storage)?;
-                    return Ok(Action::CleanedUp(file_path.to_string()));
-                },
-                // An operational error occured during scanning.
-                Err(e) => return Err(e).or_raise(|| OrganizeErrorKind::Scan),
+    let (file, version) = match cache.get_by_target_path(&file.target, &file_path).await? {
+        Some(r) => r,
+        // File not in cache, we need to scan it first to get the metadata for
+        // path generation. This is NOT the intended use-case (organizing files
+        // not already in cache), but the function is public, so...
+        None => match scan_file_inner(backend, cache, file).await {
+            // We scanned the file and now it's cached.
+            Ok(Scan { file, version, .. }) => (file, version),
+            // The file doesn't exist in the cache and, when we tried to perform a scan, it wasn't valid.
+            Err(ScanError::Metadata(MetadataError::Extract(_))) => {
+                backend.delete(&file_path).await?;
+                return Ok(Action::CleanedUp(file_path.to_string()));
             },
-        };
+            // An operational error occured during scanning.
+            Err(e) => return Err(e.into()),
+        },
+    };
 
     let compression_source = file.compression;
     let compression_target = ctx.compression.unwrap_or(compression_source);
 
-    let correct_location =
-        ctx.template.generate(&version, "html", compression_target).or_raise(|| OrganizeErrorKind::Template)?;
+    let correct_location = ctx.template.generate(&version, "html", compression_target)?;
     if correct_location == file.path {
         return Ok(Action::AlreadyCorrect(file.path.to_string()));
     }
@@ -106,32 +105,32 @@ pub(crate) async fn organize_file_inner<S: HashState>(
     if let Some(existing) = match backend.stat(&correct_location).await {
         Ok(f) => Some(f),
         Err(StorageError::NotFound(_)) => None,
-        Err(e) => Err(e).or_raise(|| OrganizeErrorKind::Storage)?,
+        Err(e) => return Err(e.into()),
     } {
         match handle_conflict(backend, cache, ctx, (&file, &version), &existing, depth).await {
             Ok(Some(ConflictResolution::TargetNowFree)) => (),
             Ok(Some(ConflictResolution::TrashExisting)) => match ctx.trash.as_ref() {
-                Some(t) => trash(backend, t, &existing).await.or_raise(|| OrganizeErrorKind::Storage)?,
-                None => backend.delete(&existing.path).await.or_raise(|| OrganizeErrorKind::Storage)?,
+                Some(t) => trash(backend, t, &existing).await?,
+                None => backend.delete(&existing.path).await?,
             },
             Ok(Some(ConflictResolution::TrashIncoming)) => {
                 match ctx.trash.as_ref() {
-                    Some(t) => trash(backend, t, &file).await.or_raise(|| OrganizeErrorKind::Storage)?,
-                    None => backend.delete(&file.path).await.or_raise(|| OrganizeErrorKind::Storage)?,
+                    Some(t) => trash(backend, t, &file).await?,
+                    None => backend.delete(&file.path).await?,
                 };
                 return Ok(Action::CleanedUp(file.path.to_string()));
             },
             Ok(Some(ConflictResolution::DiscardExisting)) => {
-                backend.delete(&existing.path).await.or_raise(|| OrganizeErrorKind::Storage)?;
+                backend.delete(&existing.path).await?;
             },
             Ok(Some(ConflictResolution::DiscardIncoming)) => {
-                backend.delete(&file.path).await.or_raise(|| OrganizeErrorKind::Storage)?;
+                backend.delete(&file.path).await?;
                 return Ok(Action::CleanedUp(file.path.to_string()));
             },
-            Err(e) => return Err(e).or_raise(|| OrganizeErrorKind::Conflict),
+            Err(e) => return Err(OrganizeError::Conflict(Box::new(e))),
             Ok(None) => {
                 // TODO: CONFLICT CANNOT BE RESOLVED. WHAT DO NOW?
-                exn::bail!(OrganizeErrorKind::Conflict);
+                return Err(OrganizeError::Unresolvable);
             },
         };
     }
@@ -142,16 +141,16 @@ pub(crate) async fn organize_file_inner<S: HashState>(
 
     if compression_source == compression_target {
         // The file is already compressed using the correct format, a simple rename will do.
-        backend.rename(&file.path, &correct_location).await.or_raise(|| OrganizeErrorKind::Storage)?;
+        backend.rename(&file.path, &correct_location).await?;
     } else {
-        let reader = backend.reader(&file.path).await.or_raise(|| OrganizeErrorKind::Storage)?;
+        let reader = backend.reader(&file.path).await?;
         let mut decompressor = compression_source.async_wrap_reader(reader);
-        let writer = backend.writer(&correct_location).await.or_raise(|| OrganizeErrorKind::Storage)?;
+        let writer = backend.writer(&correct_location).await?;
         let mut compressor = compression_target.async_wrap_writer(writer);
-        async_copy(&mut decompressor, &mut compressor).await.or_raise(|| OrganizeErrorKind::Io)?;
-        compressor.close().await.or_raise(|| OrganizeErrorKind::Io)?;
+        async_copy(&mut decompressor, &mut compressor).await?;
+        compressor.close().await?;
         // Delete the original.
-        backend.delete(&file.path).await.or_raise(|| OrganizeErrorKind::Storage)?;
+        backend.delete(&file.path).await?;
     }
 
     // Update the cache with the new location, but silently ignore errors since

@@ -1,10 +1,8 @@
 use crate::Context;
-use crate::error::{ErrorKind as LibraryErrorKind, Result as LibraryResult};
 use crate::header::read_metadata;
-use crate::import::error::{ErrorKind, Result as ImportResult};
+use crate::import::error::ImportError;
 use crate::organize::Action;
 use crate::organize::file::organize_file_inner;
-use exn::ResultExt;
 use futures::io::{AsyncRead, AsyncWriteExt, copy as async_copy};
 use rawr_asyncutils::{InspectReader, InspectWriter};
 use rawr_cache::Repository;
@@ -68,17 +66,7 @@ pub async fn import_file<R: AsyncRead + Send + Unpin>(
     ctx: &Context,
     source_compression: Compression,
     data: R,
-) -> LibraryResult<Import> {
-    import_file_inner(backend, cache, ctx, source_compression, data).await.or_raise(|| LibraryErrorKind::Import)
-}
-
-async fn import_file_inner<R: AsyncRead + Send + Unpin>(
-    backend: &BackendHandle,
-    cache: &Repository,
-    ctx: &Context,
-    source_compression: Compression,
-    data: R,
-) -> ImportResult<Import> {
+) -> Result<Import, ImportError> {
     let now = UtcDateTime::now();
     let target_compression = ctx.compression.unwrap_or(source_compression);
     // 1. Build a peekable decompressor that lets us inspect the HTML header
@@ -86,9 +74,9 @@ async fn import_file_inner<R: AsyncRead + Send + Unpin>(
     // TODO: Peekable takes ownership of data, meaning that we have to follow
     //       through with the decompression even if source and target are the
     //       same compression format. Is `data: R` cloneable?
-    let mut peekable = source_compression.async_peekable_reader(data).or_raise(|| ErrorKind::Compression)?;
+    let mut peekable = source_compression.async_peekable_reader(data)?;
     // 2. Peek at enough bytes to extract AO3 metadata from the HTML <head>.
-    let metadata = read_metadata(&mut peekable, || ErrorKind::Compression, || ErrorKind::Extract).await?;
+    let metadata = read_metadata(&mut peekable).await?;
     // 3. Generate a deterministic temp path for the streaming write.
     //    Place in a directory that contains a character that would normally be
     //    stripped away by the slug filter, for additional collision prevention.
@@ -117,7 +105,7 @@ async fn import_file_inner<R: AsyncRead + Send + Unpin>(
     //       But I can't be bothered to figure out all that dyn stuff right now...
     // 5. Set up the writing part of the streaming pipeline:
     //    compressor → InspectWriter (file blake3 + size, via Arc shared state) → backend.writer()
-    let backend_writer = backend.writer(&temp_path).await.or_raise(|| ErrorKind::Storage)?;
+    let backend_writer = backend.writer(&temp_path).await?;
     // Arc<Mutex<>> required: async_wrap_writer takes ownership of the writer,
     // so we need shared state to access the hasher after the compressor is dropped.
     let file_hasher = Arc::new(Mutex::new(blake3::Hasher::new()));
@@ -137,9 +125,9 @@ async fn import_file_inner<R: AsyncRead + Send + Unpin>(
     });
     let mut compressor = target_compression.async_wrap_writer(inspect_writer);
     // 6. Stream all bytes through the pipeline.
-    async_copy(&mut inspect_reader, &mut compressor).await.or_raise(|| ErrorKind::Io)?;
+    async_copy(&mut inspect_reader, &mut compressor).await?;
     // Finalize the compression frame (flushes remaining bytes through InspectWriter).
-    compressor.close().await.or_raise(|| ErrorKind::Storage)?;
+    compressor.close().await?;
 
     /* ------------------------------------------------------------------- *\
     |  The file has now been imported into storage, but in the wrong place  |
@@ -155,14 +143,13 @@ async fn import_file_inner<R: AsyncRead + Send + Unpin>(
         extracted_at: now,
     };
     // 8. Build FileInfo<Processed> with computed hashes.
-    let mut file_info = FileInfo::new(backend.name(), temp_path, *file_size.lock().unwrap(), now, target_compression)
-        .or_raise(|| ErrorKind::Storage)?
+    let mut file_info = FileInfo::new(backend.name(), temp_path, *file_size.lock().unwrap(), now, target_compression)?
         .with_file_hash(file_hasher.lock().unwrap().finalize().to_string())
         .with_content_hash(&version.hash);
     // 9. Fetch pre-import best version early (we have work_id from metadata).
-    let pre_import_best = cache.get_best_for_work_id(version.metadata.work_id).await.or_raise(|| ErrorKind::Cache)?;
+    let pre_import_best = cache.get_best_for_work_id(version.metadata.work_id).await?;
     // 10. Persist to cache.
-    cache.upsert(&file_info, &version).await.or_raise(|| ErrorKind::Cache)?;
+    cache.upsert(&file_info, &version).await?;
     // 11. Delegate to the organize function to make sure that the file ends up in the right place.
     // TODO: We know that it already exists in cache, and exists in the backend.
     //       Would be nice to find a way to skip those checks in `organize`.
@@ -171,24 +158,19 @@ async fn import_file_inner<R: AsyncRead + Send + Unpin>(
         // In dry-run mode the file was never written (ReadOnlyBackend sinks
         // writes), so organize_file_inner would see it as missing and
         // incorrectly return CleanedUp. Compute the path directly instead.
-        file_info = file_info
-            .with_path(ctx.template.generate(&version, "html", target_compression).or_raise(|| ErrorKind::Template)?)
-            .or_raise(|| ErrorKind::Storage)?;
+        file_info = file_info.with_path(ctx.template.generate(&version, "html", target_compression)?)?;
     } else {
-        match organize_file_inner(backend, cache, ctx, file_info.clone(), vec![])
-            .await
-            .or_raise(|| ErrorKind::Organize)?
-        {
+        match organize_file_inner(backend, cache, ctx, file_info.clone(), vec![]).await? {
             Action::CleanedUp(path) => {
-                cache.delete_by_target_path(&file_info.target, &file_info.path).await.or_raise(|| ErrorKind::Cache)?;
+                cache.delete_by_target_path(&file_info.target, &file_info.path).await?;
                 // Organize already handled the temp file: either it never existed on
                 // disk, or it was deleted during conflict resolution (DiscardIncoming/
                 // TrashIncoming). A redundant delete would fail with NotFound.
                 _ = backend.delete(&file_info.path).await;
-                return Ok(Import::AlreadyExists(file_info.with_path(path).or_raise(|| ErrorKind::Storage)?, version));
+                return Ok(Import::AlreadyExists(file_info.with_path(path)?, version));
             },
             Action::Renamed { to, .. } => {
-                file_info = file_info.with_path(to).or_raise(|| ErrorKind::Storage)?;
+                file_info = file_info.with_path(to)?;
             },
             Action::AlreadyCorrect(_) => (),
         };

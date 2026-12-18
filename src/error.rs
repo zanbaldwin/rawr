@@ -3,7 +3,8 @@ use rawr_app::error::Error as AppError;
 use rawr_cache::error::Error as CacheError;
 use rawr_compress::error::Error as CompressError;
 use rawr_config::error::Error as ConfigError;
-use rawr_library::error::Error as LibraryError;
+use rawr_library::error::TemplateError;
+use rawr_library::import::error::ImportError;
 use rawr_output::Error as OutputError;
 use rawr_storage::error::Error as StorageError;
 use std::fmt;
@@ -50,9 +51,15 @@ impl From<ConfigError> for Error {
     }
 }
 
-impl From<LibraryError> for Error {
-    fn from(e: LibraryError) -> Self {
-        Self(miette::Report::new(ExnDiagnostic::from_frame(e.frame())))
+impl From<ImportError> for Error {
+    fn from(e: ImportError) -> Self {
+        Self(miette::Report::from_err(e))
+    }
+}
+
+impl From<TemplateError> for Error {
+    fn from(e: TemplateError) -> Self {
+        Self(miette::Report::from_err(e))
     }
 }
 

@@ -1,16 +1,15 @@
 use crate::Context;
-use crate::error::{ErrorKind as LibraryErrorKind, Result as LibraryResult};
+use crate::error::MetadataError;
+use crate::organize::error::ConflictError;
 use crate::organize::{Action, file::organize_file_inner};
 use crate::scan::Scan;
-use crate::scan::error::ErrorKind as ScanErrorKind;
+use crate::scan::error::ScanError;
 use crate::scan::file::scan_file_inner;
-use exn::ResultExt;
 use rawr_cache::Repository;
 use rawr_extract::models::Version;
 use rawr_storage::file::{FileInfo, HashState, Processed};
 use rawr_storage::{BackendHandle, ValidPath};
 use std::cmp::Ordering;
-use std::ops::Deref;
 use time::UtcDateTime;
 
 /// Maximum recursive relocations before bailing.
@@ -38,7 +37,7 @@ pub(crate) enum ConflictResolution {
 ///
 /// **Resolution strategy:**
 /// 1. If the existing file isn't cached, scan it first. If scanning fails
-///    because the file is invalid ([`ScanErrorKind::Extract`]), indicate that
+///    because the file is invalid ([`MetadataError::Extract`]), indicate that
 ///    the existing file can be deleted to yield the slot.
 /// 2. If both files share the same content hash, they're duplicates — indicate
 ///    the incoming file can be deleted.
@@ -55,23 +54,19 @@ pub(crate) async fn handle_conflict<S: HashState>(
     incoming: (&FileInfo<Processed>, &Version),
     existing: &FileInfo<S>,
     mut depth: Vec<ValidPath>,
-) -> LibraryResult<Option<ConflictResolution>> {
+) -> Result<Option<ConflictResolution>, ConflictError> {
     let (incoming_file, incoming_version) = incoming;
-    let (existing_file, existing_version) = match cache
-        .get_by_target_path(&existing.target, &existing.path)
-        .await
-        .or_raise(|| LibraryErrorKind::Conflict)?
-    {
+    let (existing_file, existing_version) = match cache.get_by_target_path(&existing.target, &existing.path).await? {
         Some((file, version)) => (file, version),
         None => match scan_file_inner(backend, cache, existing.clone()).await {
             // We scanned the target file and now it's cached, ready for conflict resolution.
             Ok(Scan { file, version, .. }) => (file, version),
             // The target file doesn't exist in the cache, and when we tried to perform a scan, it wasn't valid.
-            Err(e) if matches!(e.deref(), ScanErrorKind::Extract) => {
+            Err(ScanError::Metadata(MetadataError::Extract(_))) => {
                 return Ok(Some(ConflictResolution::DiscardExisting));
             },
             // An operational error occured during scanning.
-            Err(e) => return Err(e).or_raise(|| LibraryErrorKind::Conflict),
+            Err(e) => return Err(e.into()),
         },
     };
     if incoming_file.content_hash == existing_file.content_hash {
@@ -85,7 +80,7 @@ pub(crate) async fn handle_conflict<S: HashState>(
     }
     // Content hashes are different. Existing file needs relocation.
     if depth.len() > MAX_CONFLICT_DEPTH || depth.contains(&existing_file.path) {
-        exn::bail!(LibraryErrorKind::Conflict);
+        return Err(ConflictError::TooDeep);
     }
     depth.push(existing_file.path.clone());
     // Pin that sucker! Otherwise you have some weird async recursion error
@@ -98,7 +93,7 @@ pub(crate) async fn handle_conflict<S: HashState>(
             Some(_) => Ok(Some(ConflictResolution::TrashIncoming)),
         },
         Ok(Action::Renamed { .. }) | Ok(Action::CleanedUp(_)) => Ok(Some(ConflictResolution::TargetNowFree)),
-        Err(e) => Err(e).or_raise(|| LibraryErrorKind::Conflict),
+        Err(e) => Err(ConflictError::Organize(Box::new(e))),
     }
 }
 
@@ -106,10 +101,10 @@ pub(crate) async fn trash<S: HashState>(
     backend: &BackendHandle,
     trash: &BackendHandle,
     file: &FileInfo<S>,
-) -> LibraryResult<()> {
-    let contents = backend.read(&file.path).await.or_raise(|| LibraryErrorKind::Conflict)?;
-    trash.write(&make_trash_name(file), &contents).await.or_raise(|| LibraryErrorKind::Conflict)?;
-    backend.delete(&file.path).await.or_raise(|| LibraryErrorKind::Conflict)?;
+) -> rawr_storage::error::Result<()> {
+    let contents = backend.read(&file.path).await?;
+    trash.write(&make_trash_name(file), &contents).await?;
+    backend.delete(&file.path).await?;
     Ok(())
 }
 

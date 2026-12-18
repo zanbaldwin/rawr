@@ -12,7 +12,7 @@
 //!   [`ScanEvent`]s that separate file discovery from processing — enabling
 //!   progress reporting with known totals.
 
-pub(crate) mod error;
+pub mod error;
 pub(crate) mod file;
 mod stream;
 

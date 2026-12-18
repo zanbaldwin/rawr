@@ -1,10 +1,9 @@
 use crate::RECOMMENDED_MAX_CONCURRENCY as MAX_CONCURRENCY;
-use crate::error::{ErrorKind as LibraryErrorKind, Result as LibraryResult};
+use crate::error::FileError;
 use crate::scan::Scan;
-use crate::scan::error::{ErrorKind as ScanErrorKind, Result as ScanResult};
+use crate::scan::error::ScanError;
 use crate::scan::file::scan_file_inner;
 use async_stream::stream;
-use exn::ResultExt;
 use futures::{Stream, StreamExt};
 use rawr_cache::Repository;
 use rawr_storage::{BackendHandle, TryValidatePath, ValidPath};
@@ -46,25 +45,23 @@ pub enum ScanEvent {
 /// show progress bars with known totals as early as possible.
 ///
 /// An optional `prefix` restricts scanning to a subdirectory of the backend.
+/// Each failed file is an `Err` item that names the file, and the stream
+/// continues after it.
 pub fn scan<'a>(
     backend: &'a BackendHandle,
     cache: &'a Repository,
     prefix: Option<impl TryValidatePath>,
-) -> LibraryResult<impl Stream<Item = LibraryResult<ScanEvent>> + 'a> {
+) -> Result<impl Stream<Item = Result<ScanEvent, FileError<ScanError>>> + 'a, rawr_storage::error::Error> {
     // I've been using AsRef too much, and need to start using Into more.
-    let prefix = prefix.map(|p| p.try_validate()).transpose().or_raise(|| LibraryErrorKind::Scan)?;
-    Ok(stream! {
-        for await event in scan_inner(backend, cache, prefix) {
-            yield event.or_raise(|| LibraryErrorKind::Scan);
-        }
-    })
+    let prefix = prefix.map(|p| p.try_validate()).transpose()?;
+    Ok(scan_inner(backend, cache, prefix))
 }
 
 fn scan_inner<'a>(
     backend: &'a BackendHandle,
     cache: &'a Repository,
     prefix: Option<ValidPath>,
-) -> impl Stream<Item = ScanResult<ScanEvent>> + 'a {
+) -> impl Stream<Item = Result<ScanEvent, FileError<ScanError>>> + 'a {
     let semaphore = Arc::new(Semaphore::new(MAX_CONCURRENCY));
     // This was using FuturesUnordered before, but it polled all the futures
     // on the same thread. Async is great and all that, but what's the
@@ -153,11 +150,15 @@ fn scan_inner<'a>(
                         let semaphore = Arc::clone(&semaphore);
                         processing.spawn(async move {
                             let _permit = semaphore.acquire().await.expect("semaphore closed");
-                            scan_file_inner(&backend, &cache, file).await
+                            let path = file.path.clone();
+                            scan_file_inner(&backend, &cache, file).await.map_err(|e| FileError::new("scan", path, e))
                         });
                         yield Ok(ScanEvent::FileDiscovered(path.into()));
                     },
-                    Some(Err(e)) => yield Err(e).or_raise(|| ScanErrorKind::Storage),
+                    Some(Err(e)) => {
+                        let path = prefix.as_ref().map_or(backend.name(), |p| p.as_str());
+                        yield Err(FileError::new("scan", path, ScanError::List(e)));
+                    },
                     None => {
                         discovery_complete = true;
                         yield Ok(ScanEvent::DiscoveryComplete(discovered));

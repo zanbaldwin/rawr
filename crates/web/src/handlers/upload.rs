@@ -54,12 +54,11 @@ pub async fn upload(
             Err(error) => {
                 tracing::warn!(file = %filename, error = %error, "import failed");
                 summary.failed += 1;
-                // The deepest frame is the actual cause; intermediate
-                // frames are routing labels.
-                let mut chain = Vec::new();
-                collect_chain(error.frame(), &mut chain);
+                // The deepest cause is the actual cause; the layers above
+                // it are routing labels.
+                let root = std::iter::successors(Some(&error as &dyn std::error::Error), |e| e.source()).last();
                 UploadOutcome::Failed {
-                    message: chain.last().cloned().unwrap_or_else(|| error.to_string()),
+                    message: root.map_or_else(|| error.to_string(), ToString::to_string),
                     kind: "import".to_string(),
                 }
             },
@@ -88,13 +87,6 @@ pub async fn upload(
         results,
         summary,
     }))
-}
-
-fn collect_chain(frame: &exn::Frame, out: &mut Vec<String>) {
-    for child in frame.children() {
-        out.push(child.error().to_string());
-        collect_chain(child, out);
-    }
 }
 
 fn to_outcome(import: Import) -> UploadOutcome {

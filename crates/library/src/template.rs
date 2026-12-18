@@ -67,8 +67,7 @@
 //! # }
 //! ```
 
-use crate::error::{Error, ErrorKind, Result};
-use exn::ResultExt;
+use crate::error::TemplateError;
 use rawr_compress::Compression;
 use rawr_extract::models::{Fandom, Version};
 use rawr_storage::ValidPath;
@@ -91,23 +90,23 @@ pub struct PathGenerator {
     fandom_selector: Option<Box<dyn Fn(&[Fandom]) -> Option<String> + Send + Sync>>,
 }
 impl FromStr for PathGenerator {
-    type Err = Error;
+    type Err = TemplateError;
 
     /// Compiles the given template string into a reusable [`PathGenerator`].
     ///
     /// Registers the `slug` formatter and `truncate` function before compiling,
-    /// so both are available in the template. Returns [`ErrorKind::Template`] if
+    /// so both are available in the template. Returns [`TemplateError::Compile`] if
     /// the template syntax is invalid.
     fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
         let mut engine = Engine::new();
         addons::configure(&mut engine);
         // Compile the template early so we can fail-fast in construction.
-        let template = engine.compile(s.to_string()).or_raise(|| ErrorKind::Template)?;
+        let template = engine.compile(s.to_string()).map_err(|e| TemplateError::Compile(Box::new(e)))?;
         Ok(Self { engine, template, fandom_selector: None })
     }
 }
 impl PathGenerator {
-    pub fn new<F>(template: impl AsRef<str>, fandom: impl Into<Option<F>>) -> Result<Self>
+    pub fn new<F>(template: impl AsRef<str>, fandom: impl Into<Option<F>>) -> Result<Self, TemplateError>
     where
         F: Fn(&[Fandom]) -> Option<String> + Send + Sync + 'static,
     {
@@ -146,13 +145,13 @@ impl PathGenerator {
         version: impl AsRef<Version>,
         ext: impl AsRef<str>,
         compression: impl Into<Option<Compression>>,
-    ) -> Result<ValidPath> {
+    ) -> Result<ValidPath, TemplateError> {
         // Allocation: Renderer<str> -> String -> str -> PathBuf(String).
         let mut path: PathBuf = self
             .template
             .render(&self.engine, self.parameters(version.as_ref()))
             .to_string()
-            .or_raise(|| ErrorKind::Template)?
+            .map_err(|e| TemplateError::Render(Box::new(e)))?
             .trim()
             .split('/')
             .map(str::trim)
@@ -166,7 +165,7 @@ impl PathGenerator {
             path.add_extension(compression.extension().trim_matches(trim_ext));
         }
         // Additional allocation String -> Components -> ValidPath(NormalizedString).
-        ValidPath::new(path).or_raise(|| ErrorKind::Template)
+        ValidPath::new(path).map_err(TemplateError::InvalidPath)
     }
 
     /// Builds the [`upon::Value`] map exposed to the template engine.

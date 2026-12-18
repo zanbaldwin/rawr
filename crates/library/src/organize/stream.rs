@@ -1,9 +1,8 @@
-use crate::error::{ErrorKind as LibraryErrorKind, Result as LibraryResult};
-use crate::organize::error::{ErrorKind as OrganizeErrorKind, Result as OrganizeResult};
+use crate::error::FileError;
+use crate::organize::error::OrganizeError;
 use crate::organize::file::{Action, organize_file_inner};
 use crate::{Context, RECOMMENDED_MAX_CONCURRENCY as MAX_CONCURRENCY};
 use async_stream::stream;
-use exn::ResultExt;
 use futures::Stream;
 use rawr_cache::Repository;
 use rawr_storage::BackendHandle;
@@ -50,31 +49,17 @@ pub fn organize<'a>(
     backend: &'a BackendHandle,
     cache: &'a Repository,
     ctx: Arc<Context>,
-) -> impl Stream<Item = LibraryResult<OrganizeEvent>> + 'a {
-    // `rustfmt` does not format macro-specific syntax such as
-    // `for await` even using the parentheses trick.
-    stream! {
-        for await event in organize_inner(backend, cache, ctx) {
-            yield event.or_raise(|| LibraryErrorKind::Organize);
-        }
-    }
-}
-
-fn organize_inner<'a>(
-    backend: &'a BackendHandle,
-    cache: &'a Repository,
-    ctx: Arc<Context>,
-) -> impl Stream<Item = OrganizeResult<OrganizeEvent>> + 'a {
+) -> impl Stream<Item = Result<OrganizeEvent, FileError<OrganizeError>>> + 'a {
     let semaphore = Arc::new(Semaphore::new(MAX_CONCURRENCY));
     let mut processing = JoinSet::new();
     // `rustfmt` does not format macros that use braces. Wrap in parentheses!
     stream!({
         yield Ok(OrganizeEvent::Started);
 
-        let files = match cache.list_files_for_target(backend.name()).await.or_raise(|| OrganizeErrorKind::Cache) {
+        let files = match cache.list_files_for_target(backend.name()).await {
             Ok(f) => f,
             Err(e) => {
-                yield Err(e);
+                yield Err(FileError::new("organise", backend.name(), OrganizeError::Cache(e)));
                 return;
             },
         };
@@ -88,7 +73,10 @@ fn organize_inner<'a>(
             let semaphore = Arc::clone(&semaphore);
             processing.spawn(async move {
                 let _permit = semaphore.acquire().await.expect("semaphore closed");
-                organize_file_inner(&backend, &cache, &ctx, file, vec![]).await
+                let path = file.path.clone();
+                organize_file_inner(&backend, &cache, &ctx, file, vec![])
+                    .await
+                    .map_err(|e| FileError::new("organise", path, e))
             });
         }
         while let Some(result) = processing.join_next().await {

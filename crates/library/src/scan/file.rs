@@ -1,9 +1,8 @@
 use std::sync::{Arc, Mutex};
 
-use crate::error::{ErrorKind as LibraryErrorKind, Result as LibraryResult};
+use crate::error::FileError;
 use crate::header::read_metadata;
-use crate::scan::error::{ErrorKind, Result as ScanResult};
-use exn::ResultExt;
+use crate::scan::error::ScanError;
 use futures::io::{copy as async_copy, sink as async_devnull};
 use rawr_asyncutils::InspectReader;
 use rawr_cache::{ExistenceResult, Repository};
@@ -59,17 +58,18 @@ pub async fn scan_file<S: HashState>(
     backend: &BackendHandle,
     cache: &Repository,
     file: FileInfo<S>,
-) -> LibraryResult<Scan> {
-    scan_file_inner(backend, cache, file).await.or_raise(|| LibraryErrorKind::Scan)
+) -> Result<Scan, FileError<ScanError>> {
+    let path = file.path.clone();
+    scan_file_inner(backend, cache, file).await.map_err(|source| FileError::new("scan", path, source))
 }
 
 pub(crate) async fn scan_file_inner<S: HashState>(
     backend: &BackendHandle,
     cache: &Repository,
     file: FileInfo<S>,
-) -> ScanResult<Scan> {
+) -> Result<Scan, ScanError> {
     let file = file.strip_hashes();
-    let existing = cache.get_by_target_path(backend.name(), &file.path).await.or_raise(|| ErrorKind::Cache)?;
+    let existing = cache.get_by_target_path(backend.name(), &file.path).await?;
     if let Some((cached_file, version)) = existing
         && file.size == cached_file.size
     {
@@ -83,7 +83,7 @@ pub(crate) async fn scan_file_inner<S: HashState>(
     let mut crc_hasher = crc32fast::Hasher::new();
     let mut content_length = 0u64;
 
-    let file_reader = InspectReader::new(backend.reader(&file.path).await.or_raise(|| ErrorKind::Storage)?, {
+    let file_reader = InspectReader::new(backend.reader(&file.path).await.map_err(ScanError::Storage)?, {
         let file_hasher = file_hasher.clone();
         let file_size = file_size.clone();
         move |bytes: &[u8]| {
@@ -91,16 +91,16 @@ pub(crate) async fn scan_file_inner<S: HashState>(
             file_hasher.lock().unwrap().update(bytes);
         }
     });
-    let mut peekable = file.compression.async_peekable_reader(file_reader).or_raise(|| ErrorKind::Compression)?;
+    let mut peekable = file.compression.async_peekable_reader(file_reader)?;
 
-    let metadata = read_metadata(&mut peekable, || ErrorKind::Compression, || ErrorKind::Extract).await?;
+    let metadata = read_metadata(&mut peekable).await?;
 
     let mut content_reader = InspectReader::new(peekable.into_reader(), |bytes: &[u8]| {
         content_hasher.update(bytes);
         crc_hasher.update(bytes);
         content_length += bytes.len() as u64;
     });
-    async_copy(&mut content_reader, &mut async_devnull()).await.or_raise(|| ErrorKind::Io)?;
+    async_copy(&mut content_reader, &mut async_devnull()).await?;
 
     // Apply computed file size (the lister may not provide content_length).
     let mut meta = file.into_meta();
@@ -108,7 +108,7 @@ pub(crate) async fn scan_file_inner<S: HashState>(
     let file: FileInfo = meta.into();
 
     let file = file.with_file_hash(file_hasher.lock().unwrap().finalize().to_string());
-    let existing = cache.exists(backend.name(), &file.path, &file.file_hash).await.or_raise(|| ErrorKind::Cache)?;
+    let existing = cache.exists(backend.name(), &file.path, &file.file_hash).await?;
     // Unfortunately now the "effort" is a little misleading because we calculate
     // both the file hash and the content hash at the same time as we're streaming
     // it through the decompression pipeline.
@@ -119,13 +119,13 @@ pub(crate) async fn scan_file_inner<S: HashState>(
         // the file hash was the same but the file size wasn't. Data integrity
         // is now in question: recalculate.
         ExistenceResult::ExactMatch(_, _) | ExistenceResult::HashMismatch(_, _) => {
-            cache.delete_by_target_path(backend.name(), &file.path).await.or_raise(|| ErrorKind::Cache)?;
+            cache.delete_by_target_path(backend.name(), &file.path).await?;
             tracing::info!(target = backend.name(), path = %file.path, "Cached file has changed on disk; recalculating");
             ScanEffort::Recalculated
         },
         ExistenceResult::LocatedElsewhere(other, version) => {
             let file = file.with_content_hash(other.content_hash);
-            cache.upsert(&file, &version).await.or_raise(|| ErrorKind::Cache)?;
+            cache.upsert(&file, &version).await?;
             return Ok(Scan {
                 file,
                 version,
@@ -142,6 +142,6 @@ pub(crate) async fn scan_file_inner<S: HashState>(
         extracted_at: UtcDateTime::now(),
     };
     let file = file.with_content_hash(&version.hash);
-    cache.upsert(&file, &version).await.or_raise(|| ErrorKind::Cache)?;
+    cache.upsert(&file, &version).await?;
     Ok(Scan { file, version, effort })
 }

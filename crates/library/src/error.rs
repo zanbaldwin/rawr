@@ -1,30 +1,44 @@
 //! Library Error Types
 //!
-//! This module provides structured errors using `exn` for automatic location
-//! tracking and error tree construction. See `ERRORS.md` for design rationale.
-//!
-//! TODO: Definitely going to refactor this later once I've written a few
-//!       more crates. Designing errors in Rust is **hard** and I don't want
-//!       to resort to anyhow+thiserror just because I don't want to deal with it.
+//! See `docs/ERRORS.md` for the conventions.
 
-pub use crate::scan::error::ErrorKind as ScanErrorKind;
-use derive_more::{Display, Error};
+/// A failure that affects one file. Names the operation and the file once,
+/// so the errors below it do not repeat the path.
+#[derive(Debug, thiserror::Error)]
+#[error("could not {operation} {path}")]
+pub struct FileError<E: std::error::Error + 'static> {
+    pub operation: &'static str,
+    pub path: String,
+    #[source]
+    pub source: E,
+}
 
-/// A library error with automatic location tracking.
-pub type Error = exn::Exn<ErrorKind>;
-/// Result type alias for library operations.
-pub type Result<T> = std::result::Result<T, Error>;
+impl<E: std::error::Error + 'static> FileError<E> {
+    pub(crate) fn new(operation: &'static str, path: impl ToString, source: E) -> Self {
+        Self {
+            operation,
+            path: path.to_string(),
+            source,
+        }
+    }
+}
 
-#[derive(Debug, Display, Error)]
-pub enum ErrorKind {
-    #[display("could not scan the file")]
-    Scan,
-    #[display("could not organise the file")]
-    Organize,
-    #[display("could not import the file")]
-    Import,
-    #[display("could not resolve the conflict at the target path")]
-    Conflict,
-    #[display("issue with path generation from template")]
-    Template,
+/// A path template could not be compiled or rendered.
+#[derive(Debug, thiserror::Error)]
+pub enum TemplateError {
+    #[error("could not compile the path template")]
+    Compile(#[source] Box<upon::Error>),
+    #[error("could not render the path template")]
+    Render(#[source] Box<upon::Error>),
+    #[error("the path template rendered an invalid path")]
+    InvalidPath(#[source] rawr_storage::error::Error),
+}
+
+/// The work's metadata could not be read from the start of the file.
+#[derive(Debug, thiserror::Error)]
+pub enum MetadataError {
+    #[error("could not read the start of the file")]
+    Read(#[from] std::io::Error),
+    #[error("could not read the work's metadata")]
+    Extract(#[from] rawr_extract::error::Error),
 }

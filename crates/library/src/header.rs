@@ -1,10 +1,9 @@
-use exn::{Exn, ResultExt};
+use crate::error::MetadataError;
 use futures::io::AsyncRead;
 use rawr_asyncutils::PeekableReader;
 use rawr_extract::error::Error as ExtractError;
 use rawr_extract::models::Metadata;
 use rawr_extract::{ESTIMATED_HEADER_SIZE_BYTES, Extractor, MAX_HEADER_SIZE_BYTES, header_end, is_valid};
-use std::error::Error;
 
 /// The most decompressed HTML to hold in memory to count the words of a
 /// work. A compressed file can decompress to much more than its own size.
@@ -19,18 +18,13 @@ const MAX_COUNTED_DOCUMENT_SIZE_BYTES: usize = 64 * 1024 * 1024;
 /// A work without a word count needs its chapters to count the words, so
 /// the whole document is read into the buffer for it. The extraction fails
 /// for a document larger than [`MAX_COUNTED_DOCUMENT_SIZE_BYTES`].
-pub(crate) async fn read_metadata<R, K>(
-    peekable: &mut PeekableReader<R>,
-    read_failed: fn() -> K,
-    extract_failed: fn() -> K,
-) -> Result<Metadata, Exn<K>>
+pub(crate) async fn read_metadata<R>(peekable: &mut PeekableReader<R>) -> Result<Metadata, MetadataError>
 where
     R: AsyncRead + Unpin,
-    K: Error + Send + Sync + 'static,
 {
     let mut limit = ESTIMATED_HEADER_SIZE_BYTES;
     loop {
-        let head = peekable.peek(limit).await.or_raise(read_failed)?;
+        let head = peekable.peek(limit).await?;
         if header_end(head).is_some() || head.len() < limit || limit >= MAX_HEADER_SIZE_BYTES {
             break;
         }
@@ -42,20 +36,19 @@ where
     let from_header = Extractor::from_long_html(peekable.head()).metadata();
     match from_header {
         Err(error @ ExtractError::ContentRequired) => {
-            let document = peekable.peek(MAX_COUNTED_DOCUMENT_SIZE_BYTES + 1).await.or_raise(read_failed)?;
+            let document = peekable.peek(MAX_COUNTED_DOCUMENT_SIZE_BYTES + 1).await?;
             if document.len() > MAX_COUNTED_DOCUMENT_SIZE_BYTES {
-                return Err(error).or_raise(extract_failed);
+                return Err(error.into());
             }
-            Extractor::from_html(document).metadata().or_raise(extract_failed)
+            Ok(Extractor::from_html(document).metadata()?)
         },
-        result => result.or_raise(extract_failed),
+        result => Ok(result?),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scan::error::ErrorKind;
     use futures::io::Cursor;
 
     fn work_without_word_count(body: &str) -> Vec<u8> {
@@ -65,9 +58,9 @@ mod tests {
         .into_bytes()
     }
 
-    async fn read(html: Vec<u8>) -> Result<Metadata, Exn<ErrorKind>> {
+    async fn read(html: Vec<u8>) -> Result<Metadata, MetadataError> {
         let mut peekable = PeekableReader::new(Cursor::new(html));
-        read_metadata(&mut peekable, || ErrorKind::Compression, || ErrorKind::Extract).await
+        read_metadata(&mut peekable).await
     }
 
     #[tokio::test]
@@ -81,8 +74,8 @@ mod tests {
         let html = format!("<html><body>{}</body></html>", "<p>not a work</p>".repeat(MAX_HEADER_SIZE_BYTES / 8));
         assert!(html.len() > MAX_HEADER_SIZE_BYTES);
         let mut peekable = PeekableReader::new(Cursor::new(html.into_bytes()));
-        let error = read_metadata(&mut peekable, || ErrorKind::Compression, || ErrorKind::Extract).await.unwrap_err();
-        assert!(matches!(*error, ErrorKind::Extract));
+        let error = read_metadata(&mut peekable).await.unwrap_err();
+        assert!(matches!(error, MetadataError::Extract(_)));
         assert_eq!(peekable.head().len(), ESTIMATED_HEADER_SIZE_BYTES);
     }
 
@@ -90,6 +83,6 @@ mod tests {
     async fn refuses_to_buffer_a_document_over_the_limit() {
         let body = "word ".repeat(MAX_COUNTED_DOCUMENT_SIZE_BYTES / 5 + 1);
         let error = read(work_without_word_count(&body)).await.unwrap_err();
-        assert!(matches!(*error, ErrorKind::Extract));
+        assert!(matches!(error, MetadataError::Extract(_)));
     }
 }

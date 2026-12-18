@@ -5,7 +5,7 @@
 
 use crate::StorageBackend;
 use crate::backend::OperatorAware;
-use crate::error::{ErrorKind, Result};
+use crate::error::{Error, Result};
 use async_trait::async_trait;
 use opendal::services::Fs;
 use opendal::{Operator, layers::RetryLayer};
@@ -34,7 +34,7 @@ pub struct LocalBackend {
 impl LocalBackend {
     /// Create a new local filesystem backend.
     ///
-    /// Returns an [`InvalidPath`](crate::error::ErrorKind::InvalidPath) if
+    /// Returns an [`InvalidPath`](crate::error::Error::InvalidPath) if
     /// the path is not absolute.
     ///
     /// # Examples
@@ -51,23 +51,22 @@ impl LocalBackend {
         let root_str = root.as_ref();
         let root_path = Path::new(root_str);
         if !root_path.is_absolute() {
-            exn::bail!(ErrorKind::InvalidPath(root_str.to_string()));
+            return Err(Error::InvalidPath(root_str.to_string()));
         }
         if root_path.exists() {
             if !root_path.is_dir() {
-                exn::bail!(ErrorKind::InvalidPath(root_str.to_string()));
+                return Err(Error::InvalidPath(root_str.to_string()));
             }
         } else if auto_create {
             // Use non-async here; it'll only happen once on library initialization
             // and it's not worth the hassle of making the constructor async.
-            sync_create_dir(root_path).map_err(ErrorKind::Io)?;
+            sync_create_dir(root_path).map_err(Error::Io)?;
         } else {
-            exn::bail!(ErrorKind::NotFound(root_str.to_string()));
+            return Err(Error::NotFound(root_str.to_string()));
         }
         opendal::install_default();
         let builder = Fs::default().root(root_str);
-        let operator =
-            Operator::new(builder).map_err(|e| ErrorKind::BackendError(e.to_string()))?.layer(RetryLayer::default());
+        let operator = Operator::new(builder).map_err(Error::BackendError)?.layer(RetryLayer::default());
 
         Ok(Self { name: name.into(), operator })
     }
@@ -89,7 +88,7 @@ impl StorageBackend for LocalBackend {
 mod tests {
     use super::*;
     use crate::ValidPath;
-    use crate::error::ErrorKind;
+    use crate::error::Error;
     use futures::io::{AsyncReadExt, AsyncWriteExt};
     use rawr_compress::Compression;
 
@@ -165,7 +164,7 @@ mod tests {
         // Deleting nonexistent file returns error
         let result = backend.delete(&ValidPath::new("nonexistent.txt").unwrap()).await;
         let err = result.unwrap_err();
-        assert!(matches!(&*err, ErrorKind::NotFound(_)));
+        assert!(matches!(err, Error::NotFound(_)));
     }
 
     #[tokio::test]
@@ -267,7 +266,7 @@ mod tests {
         let Err(err) = backend.reader(&ValidPath::new("missing.txt").unwrap()).await else {
             panic!("expected NotFound error");
         };
-        assert!(matches!(&*err, ErrorKind::NotFound(_)));
+        assert!(matches!(err, Error::NotFound(_)));
     }
 
     #[tokio::test]

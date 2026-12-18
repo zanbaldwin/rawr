@@ -5,7 +5,7 @@
 
 use crate::ValidPath;
 use crate::backend::{BoxedReader, BoxedWriter, FileInfoStream, OperatorAware};
-use crate::error::ErrorKind;
+use crate::error::Error;
 use crate::{BackendHandle, StorageBackend, error::Result, file::FileInfo};
 use async_trait::async_trait;
 use futures::StreamExt;
@@ -38,7 +38,7 @@ pub fn is_html_path(path: impl AsRef<Path>) -> bool {
 ///
 /// Wraps another backend and restricts all operations to files with
 /// `.html` base extension (with or without compression suffix).
-/// Non-HTML paths return `ErrorKind::FilteredPath`.
+/// Non-HTML paths return `Error::FilteredPath`.
 #[derive(Clone)]
 pub struct HtmlOnlyBackend {
     inner: BackendHandle,
@@ -70,66 +70,66 @@ impl StorageBackend for HtmlOnlyBackend {
 
     async fn exists(&self, path: &ValidPath) -> Result<bool> {
         if !is_html_path(path.as_path()) {
-            exn::bail!(ErrorKind::FilteredPath(path.to_string()));
+            return Err(Error::FilteredPath(path.to_string()));
         }
         self.inner.exists(path).await
     }
 
     async fn read(&self, path: &ValidPath) -> Result<Vec<u8>> {
         if !is_html_path(path.as_path()) {
-            exn::bail!(ErrorKind::FilteredPath(path.to_string()));
+            return Err(Error::FilteredPath(path.to_string()));
         }
         self.inner.read(path).await
     }
 
     async fn read_head(&self, path: &ValidPath, bytes: usize) -> Result<Vec<u8>> {
         if !is_html_path(path.as_path()) {
-            exn::bail!(ErrorKind::FilteredPath(path.to_string()));
+            return Err(Error::FilteredPath(path.to_string()));
         }
         self.inner.read_head(path, bytes).await
     }
 
     async fn write(&self, path: &ValidPath, data: &[u8]) -> Result<()> {
         if !is_html_path(path.as_path()) {
-            exn::bail!(ErrorKind::FilteredPath(path.to_string()));
+            return Err(Error::FilteredPath(path.to_string()));
         }
         self.inner.write(path, data).await
     }
 
     async fn delete(&self, path: &ValidPath) -> Result<()> {
         if !is_html_path(path.as_path()) {
-            exn::bail!(ErrorKind::FilteredPath(path.to_string()));
+            return Err(Error::FilteredPath(path.to_string()));
         }
         self.inner.delete(path).await
     }
 
     async fn rename(&self, from: &ValidPath, to: &ValidPath) -> Result<()> {
         if !is_html_path(from.as_path()) {
-            exn::bail!(ErrorKind::FilteredPath(from.to_string()));
+            return Err(Error::FilteredPath(from.to_string()));
         }
         if !is_html_path(to.as_path()) {
-            exn::bail!(ErrorKind::FilteredPath(to.to_string()));
+            return Err(Error::FilteredPath(to.to_string()));
         }
         self.inner.rename(from, to).await
     }
 
     async fn stat(&self, path: &ValidPath) -> Result<FileInfo> {
         if !is_html_path(path.as_path()) {
-            exn::bail!(ErrorKind::FilteredPath(path.to_string()));
+            return Err(Error::FilteredPath(path.to_string()));
         }
         self.inner.stat(path).await
     }
 
     async fn reader(&self, path: &ValidPath) -> Result<BoxedReader> {
         if !is_html_path(path.as_path()) {
-            exn::bail!(ErrorKind::FilteredPath(path.to_string()));
+            return Err(Error::FilteredPath(path.to_string()));
         }
         self.inner.reader(path).await
     }
 
     async fn writer(&self, path: &ValidPath) -> Result<BoxedWriter> {
         if !is_html_path(path.as_path()) {
-            exn::bail!(ErrorKind::FilteredPath(path.to_string()));
+            return Err(Error::FilteredPath(path.to_string()));
         }
         self.inner.writer(path).await
     }
@@ -138,7 +138,7 @@ impl StorageBackend for HtmlOnlyBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{BackendHandle, StorageBackend, backend::LocalBackend, error::ErrorKind};
+    use crate::{BackendHandle, StorageBackend, backend::LocalBackend, error::Error};
     use std::path::Path;
     use std::sync::Arc;
 
@@ -202,7 +202,7 @@ mod tests {
         let (_dir, backend) = setup();
         let result = backend.read(&ValidPath::new("file.txt").unwrap()).await;
         let err = result.unwrap_err();
-        assert!(matches!(&*err, ErrorKind::FilteredPath(_)));
+        assert!(matches!(err, Error::FilteredPath(_)));
     }
 
     #[tokio::test]
@@ -210,7 +210,7 @@ mod tests {
         let (_dir, backend) = setup();
         let result = backend.write(&ValidPath::new("file.txt").unwrap(), b"data").await;
         let err = result.unwrap_err();
-        assert!(matches!(&*err, ErrorKind::FilteredPath(_)));
+        assert!(matches!(err, Error::FilteredPath(_)));
     }
 
     #[tokio::test]
@@ -218,7 +218,7 @@ mod tests {
         let (_dir, backend) = setup();
         let result = backend.exists(&ValidPath::new("file.txt").unwrap()).await;
         let err = result.unwrap_err();
-        assert!(matches!(&*err, ErrorKind::FilteredPath(_)));
+        assert!(matches!(err, Error::FilteredPath(_)));
     }
 
     #[tokio::test]
@@ -227,10 +227,10 @@ mod tests {
         // html -> non-html: should fail on `to`
         backend.write(&ValidPath::new("a.html").unwrap(), b"data").await.unwrap();
         let result = backend.rename(&ValidPath::new("a.html").unwrap(), &ValidPath::new("a.txt").unwrap()).await;
-        assert!(matches!(&*result.unwrap_err(), ErrorKind::FilteredPath(_)));
+        assert!(matches!(result.unwrap_err(), Error::FilteredPath(_)));
         // non-html -> html: should fail on `from`
         let result = backend.rename(&ValidPath::new("a.txt").unwrap(), &ValidPath::new("b.html").unwrap()).await;
-        assert!(matches!(&*result.unwrap_err(), ErrorKind::FilteredPath(_)));
+        assert!(matches!(result.unwrap_err(), Error::FilteredPath(_)));
         // html -> html: should succeed
         backend.rename(&ValidPath::new("a.html").unwrap(), &ValidPath::new("b.html").unwrap()).await.unwrap();
     }

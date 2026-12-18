@@ -3,7 +3,7 @@
 use crate::StorageBackend;
 use crate::ValidPath;
 use crate::backend::{OperatorAware, map_opendal_error};
-use crate::error::{ErrorKind, Result};
+use crate::error::{Error, Result};
 use async_trait::async_trait;
 use futures::AsyncWriteExt;
 use futures::io::copy as async_copy;
@@ -145,12 +145,12 @@ impl StorageBackend for MockBackend {
     // Memory service doesn't support rename natively — use copy+delete.
     async fn rename(&self, from: &ValidPath, to: &ValidPath) -> Result<()> {
         if !self.exists(from).await? {
-            exn::bail!(ErrorKind::NotFound(from.to_string()));
+            return Err(Error::NotFound(from.to_string()));
         }
         let mut reader = self.reader(from).await?;
         let mut writer = self.writer(to).await?;
-        async_copy(&mut reader, &mut writer).await.map_err(ErrorKind::Io)?;
-        writer.close().await.map_err(ErrorKind::Io)?;
+        async_copy(&mut reader, &mut writer).await.map_err(Error::Io)?;
+        writer.close().await.map_err(Error::Io)?;
         self.operator.delete(from.as_str()).await.map_err(|e| map_opendal_error(e, from.to_string()))?;
         Ok(())
     }
@@ -159,7 +159,7 @@ impl StorageBackend for MockBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::error::ErrorKind;
+    use crate::error::Error;
     use futures::io::{AsyncReadExt, AsyncWriteExt};
     use rawr_compress::Compression;
 
@@ -187,7 +187,7 @@ mod tests {
     async fn test_read_not_found() {
         let backend = MockBackend::default();
         let err = backend.read(&ValidPath::new("missing.txt").unwrap()).await.unwrap_err();
-        assert!(matches!(&*err, ErrorKind::NotFound(_)));
+        assert!(matches!(err, Error::NotFound(_)));
     }
 
     #[tokio::test]
@@ -209,7 +209,7 @@ mod tests {
         assert!(!backend.exists(&ValidPath::new("file.txt").unwrap()).await.unwrap());
         // Delete nonexistent → NotFound
         let err = backend.delete(&ValidPath::new("file.txt").unwrap()).await.unwrap_err();
-        assert!(matches!(&*err, ErrorKind::NotFound(_)));
+        assert!(matches!(err, Error::NotFound(_)));
     }
 
     #[tokio::test]
@@ -228,7 +228,7 @@ mod tests {
             .rename(&ValidPath::new("missing.txt").unwrap(), &ValidPath::new("new.txt").unwrap())
             .await
             .unwrap_err();
-        assert!(matches!(&*err, ErrorKind::NotFound(_)));
+        assert!(matches!(err, Error::NotFound(_)));
     }
 
     #[tokio::test]
@@ -285,7 +285,7 @@ mod tests {
         let Err(err) = backend.reader(&ValidPath::new("missing.txt").unwrap()).await else {
             panic!("expected NotFound error");
         };
-        assert!(matches!(&*err, ErrorKind::NotFound(_)));
+        assert!(matches!(err, Error::NotFound(_)));
     }
 
     #[tokio::test]

@@ -7,8 +7,7 @@
 // keeping using potentially non-UTF8 Path(Buf)s when we have to convert to
 // UTF8 strings anyway.
 
-use crate::error::{Error, ErrorKind, Result};
-use exn::OptionExt;
+use crate::error::{Error, Result};
 use std::fmt::{Display, Formatter, Result as FmtResult};
 use std::ops::Deref;
 use std::path::{Component, Path, PathBuf};
@@ -21,7 +20,7 @@ use std::str::FromStr;
 /// > weirdness. Null bytes are explicitly rejected.
 ///
 /// # Returns
-/// Returns the normalized path if valid, or [`InvalidPath`](crate::error::ErrorKind::InvalidPath)
+/// Returns the normalized path if valid, or [`InvalidPath`](crate::error::Error::InvalidPath)
 /// if invalid.
 ///
 /// # Examples
@@ -69,22 +68,22 @@ impl ValidPath {
                     // Null bytes pass through Path::components() on Unix but cause
                     // truncation in C-based syscalls — reject them explicitly.
                     if s.as_encoded_bytes().contains(&0) {
-                        exn::bail!(ErrorKind::InvalidPath(path.display().to_string()));
+                        return Err(Error::InvalidPath(path.display().to_string()));
                     }
-                    components.push(s.to_str().ok_or_raise(|| ErrorKind::InvalidPath(path.display().to_string()))?)
+                    components.push(s.to_str().ok_or_else(|| Error::InvalidPath(path.display().to_string()))?)
                 },
                 Component::CurDir | Component::RootDir => {},
                 // Yeah, no thanks, Windows.
-                Component::Prefix(_) => exn::bail!(ErrorKind::InvalidPath(path.display().to_string())),
+                Component::Prefix(_) => return Err(Error::InvalidPath(path.display().to_string())),
                 Component::ParentDir => {
                     if components.pop().is_none() {
-                        exn::bail!(ErrorKind::InvalidPath(path.display().to_string()));
+                        return Err(Error::InvalidPath(path.display().to_string()));
                     }
                 },
             }
         }
         if components.is_empty() {
-            exn::bail!(ErrorKind::InvalidPath(path.display().to_string()));
+            return Err(Error::InvalidPath(path.display().to_string()));
         }
         Ok(Self(components.join("/")))
     }

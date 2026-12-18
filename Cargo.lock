@@ -3050,12 +3050,11 @@ version = "0.3.1"
 dependencies = [
  "async-stream",
  "async-trait",
- "derive_more",
- "exn",
  "futures",
  "opendal",
  "rawr-compress",
  "tempfile",
+ "thiserror",
  "time",
  "tokio",
  "tracing",

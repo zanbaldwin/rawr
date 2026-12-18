@@ -23,7 +23,7 @@ pub use self::ro::ReadOnlyBackend;
 #[cfg(feature = "s3")]
 pub use self::s3::S3Backend;
 use crate::TryValidatePath;
-use crate::error::{ErrorKind, Result};
+use crate::error::{Error, Result};
 use crate::file::FileInfo;
 use crate::path::ValidPath;
 use async_stream::stream;
@@ -160,7 +160,7 @@ pub trait StorageBackend: OperatorAware + Send + Sync {
                 Ok(l) => l,
                 Err(e) if matches!(e.kind(), opendal::ErrorKind::NotFound) => return,
                 Err(e) => {
-                    yield Err(exn::Exn::from(map_opendal_error(e, opendal_prefix)));
+                    yield Err(map_opendal_error(e, opendal_prefix));
                     return;
                 },
             };
@@ -189,7 +189,7 @@ pub trait StorageBackend: OperatorAware + Send + Sync {
                         //      file could not be found (but what file?), or is this a repeat
                         //      of "the prefix could not be found" which should have been
                         //      covered above?
-                        yield Err(exn::Exn::from(map_opendal_error(e, &opendal_prefix)));
+                        yield Err(map_opendal_error(e, &opendal_prefix));
                     },
                     Err(_) => continue,
                 }
@@ -213,13 +213,13 @@ pub trait StorageBackend: OperatorAware + Send + Sync {
     /// ```
     async fn exists(&self, path: &ValidPath) -> Result<bool> {
         tracing::trace!(backend = self.name(), path = %path, "check file existence in storage backend");
-        self.operator().exists(path.as_str()).await.map_err(|e| map_opendal_error(e, path.to_string()).into())
+        self.operator().exists(path.as_str()).await.map_err(|e| map_opendal_error(e, path.to_string()))
     }
 
     /// Read file contents.
     ///
     /// Returns the complete file contents as a [`Vec<u8>`].
-    /// Returns [`NotFound`](crate::error::ErrorKind::NotFound) if the file
+    /// Returns [`NotFound`](crate::error::Error::NotFound) if the file
     /// does not exist.
     ///
     /// # Examples
@@ -242,7 +242,7 @@ pub trait StorageBackend: OperatorAware + Send + Sync {
     /// Read only the first N bytes (for magic byte detection).
     ///
     /// This is useful for detecting file formats without reading the entire
-    /// file. Returns [`NotFound`](crate::error::ErrorKind::NotFound) if the
+    /// file. Returns [`NotFound`](crate::error::Error::NotFound) if the
     /// file does not exist.
     ///
     /// # Notes
@@ -305,7 +305,7 @@ pub trait StorageBackend: OperatorAware + Send + Sync {
 
     /// Delete a file.
     ///
-    /// Returns [`NotFound`](crate::error::ErrorKind::NotFound) if the file
+    /// Returns [`NotFound`](crate::error::Error::NotFound) if the file
     /// does not exist.
     ///
     /// # Examples
@@ -321,7 +321,7 @@ pub trait StorageBackend: OperatorAware + Send + Sync {
     async fn delete(&self, path: &ValidPath) -> Result<()> {
         tracing::trace!(backend = self.name(), path = %path, "delete file from storage backend");
         if !self.exists(path).await? {
-            exn::bail!(ErrorKind::NotFound(path.to_string()));
+            return Err(Error::NotFound(path.to_string()));
         }
         self.operator().delete(path.as_str()).await.map_err(|e| map_opendal_error(e, path.to_string()))?;
         Ok(())
@@ -329,7 +329,7 @@ pub trait StorageBackend: OperatorAware + Send + Sync {
 
     /// Rename/move a file within the same backend.
     ///
-    /// Returns [`NotFound`](crate::error::ErrorKind::NotFound) if the source
+    /// Returns [`NotFound`](crate::error::Error::NotFound) if the source
     /// file does not exist.
     ///
     /// # Notes
@@ -358,7 +358,7 @@ pub trait StorageBackend: OperatorAware + Send + Sync {
 
     /// Get file metadata without reading contents.
     ///
-    /// Returns [`NotFound`](crate::error::ErrorKind::NotFound) if the file
+    /// Returns [`NotFound`](crate::error::Error::NotFound) if the file
     /// does not exist.
     ///
     /// # Examples
@@ -381,7 +381,7 @@ pub trait StorageBackend: OperatorAware + Send + Sync {
     /// Open a file for streaming reads.
     ///
     /// Returns an async reader that streams file contents incrementally.
-    /// Returns [`NotFound`](crate::error::ErrorKind::NotFound) if the file
+    /// Returns [`NotFound`](crate::error::Error::NotFound) if the file
     /// does not exist.
     async fn reader(&self, path: &ValidPath) -> Result<BoxedReader> {
         tracing::trace!(backend = self.name(), path = %path, "open reader to file in storage backend");
@@ -408,13 +408,13 @@ pub trait StorageBackend: OperatorAware + Send + Sync {
     }
 }
 
-/// Map an [`opendal::Error`] to our [`ErrorKind`].
-fn map_opendal_error(e: opendal::Error, path: impl Into<String>) -> ErrorKind {
+/// Map an [`opendal::Error`] to our [`Error`].
+fn map_opendal_error(e: opendal::Error, path: impl Into<String>) -> Error {
     match e.kind() {
-        opendal::ErrorKind::NotFound => ErrorKind::NotFound(path.into()),
-        opendal::ErrorKind::PermissionDenied => ErrorKind::PermissionDenied(path.into()),
-        opendal::ErrorKind::AlreadyExists => ErrorKind::AlreadyExists(path.into()),
-        _ if e.is_temporary() => ErrorKind::Network(e.to_string()),
-        _ => ErrorKind::BackendError(e.to_string()),
+        opendal::ErrorKind::NotFound => Error::NotFound(path.into()),
+        opendal::ErrorKind::PermissionDenied => Error::PermissionDenied(path.into()),
+        opendal::ErrorKind::AlreadyExists => Error::AlreadyExists(path.into()),
+        _ if e.is_temporary() => Error::Network(e),
+        _ => Error::BackendError(e),
     }
 }

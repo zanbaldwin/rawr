@@ -64,7 +64,7 @@ impl From<CacheError> for Error {
 
 impl From<StorageError> for Error {
     fn from(e: StorageError) -> Self {
-        Self(miette::Report::new(ExnDiagnostic::from_frame(e.frame())))
+        Self(miette::Report::from_err(e))
     }
 }
 

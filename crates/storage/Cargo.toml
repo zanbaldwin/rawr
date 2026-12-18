@@ -17,11 +17,10 @@ s3 = ["opendal/services-s3", "opendal/http-transport-reqwest", "opendal/reqsign-
 async-stream = { workspace = true }
 # TODO: When `dyn async trait` stabilizes, migrate to native 2024 Edition async traits.
 async-trait = { workspace = true }
-derive_more = { workspace = true, features = ["display", "error"] }
-exn = { workspace = true }
 futures = { workspace = true, features = ["std"] }
 opendal = { workspace = true, features = ["services-fs", "executors-tokio", "layers-retry"] }
 rawr-compress = { workspace = true }
+thiserror = { workspace = true }
 time = { workspace = true, features = ["formatting", "parsing"] }
 tracing = { workspace = true }
 

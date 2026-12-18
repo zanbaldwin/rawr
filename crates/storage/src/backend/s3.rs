@@ -10,7 +10,7 @@
 //! target specifies its own `key_id` and `key_secret`.
 
 use crate::backend::{OperatorAware, map_opendal_error};
-use crate::error::{ErrorKind, Result};
+use crate::error::{Error, Result};
 use crate::{StorageBackend, ValidPath};
 use async_trait::async_trait;
 use futures::{AsyncWriteExt, io::copy as async_copy};
@@ -82,7 +82,7 @@ impl S3Backend {
 
         opendal::install_default();
         let operator = Operator::new(builder)
-            .map_err(|e| ErrorKind::BackendError(e.to_string()))?
+            .map_err(Error::BackendError)?
             .layer(RetryLayer::default().with_max_times(4))
             .layer(ConcurrentLimitLayer::new(100));
 
@@ -109,12 +109,12 @@ impl StorageBackend for S3Backend {
             Err(e) if e.kind() == opendal::ErrorKind::Unsupported => {
                 // Fallback: copy then delete (same approach as prior aws-sdk-s3 impl)
                 if !self.exists(from).await? {
-                    exn::bail!(ErrorKind::NotFound(from.to_string()));
+                    return Err(Error::NotFound(from.to_string()));
                 }
                 let mut reader = self.reader(from).await?;
                 let mut writer = self.writer(to).await?;
-                async_copy(&mut reader, &mut writer).await.map_err(ErrorKind::Io)?;
-                writer.close().await.map_err(ErrorKind::Io)?;
+                async_copy(&mut reader, &mut writer).await.map_err(Error::Io)?;
+                writer.close().await.map_err(Error::Io)?;
                 if let Err(e) = self.operator.delete(from.as_str()).await {
                     tracing::warn!(
                         source = %from, target = %to, error = %e,
@@ -123,7 +123,7 @@ impl StorageBackend for S3Backend {
                 }
                 Ok(())
             },
-            Err(e) => Err(map_opendal_error(e, from.to_string()).into()),
+            Err(e) => Err(map_opendal_error(e, from.to_string())),
         }
     }
 }

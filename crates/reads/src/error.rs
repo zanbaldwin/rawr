@@ -11,9 +11,8 @@ pub enum Error {
     #[error("read log `{path}` could not be accessed in storage")]
     Storage {
         path: String,
-        // TODO: Hold `rawr_storage::error::Error` once that crate no longer uses `exn`.
         #[source]
-        source: Box<dyn std::error::Error + Send + Sync>,
+        source: rawr_storage::error::Error,
     },
     /// A row in the read log is not valid CSV; fix the file by hand.
     #[error("read log line {line} is not valid CSV")]

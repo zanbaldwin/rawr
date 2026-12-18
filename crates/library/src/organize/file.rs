@@ -7,7 +7,7 @@ use crate::scan::{Scan, file::scan_file_inner};
 use exn::ResultExt;
 use futures::{AsyncWriteExt, io::copy as async_copy};
 use rawr_cache::Repository;
-use rawr_storage::error::ErrorKind as StorageErrorKind;
+use rawr_storage::error::Error as StorageError;
 use rawr_storage::file::{FileInfo, HashState};
 use rawr_storage::{BackendHandle, ValidPath};
 use std::ops::Deref;
@@ -105,7 +105,7 @@ pub(crate) async fn organize_file_inner<S: HashState>(
 
     if let Some(existing) = match backend.stat(&correct_location).await {
         Ok(f) => Some(f),
-        Err(e) if matches!(e.deref(), StorageErrorKind::NotFound(_)) => None,
+        Err(StorageError::NotFound(_)) => None,
         Err(e) => Err(e).or_raise(|| OrganizeErrorKind::Storage)?,
     } {
         match handle_conflict(backend, cache, ctx, (&file, &version), &existing, depth).await {

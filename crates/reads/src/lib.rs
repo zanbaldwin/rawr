@@ -136,11 +136,8 @@ impl ReadLog {
     }
 }
 
-fn storage(path: &ValidPath, error: rawr_storage::error::Error) -> Error {
-    Error::Storage {
-        path: path.to_string(),
-        source: error.into(),
-    }
+fn storage(path: &ValidPath, source: rawr_storage::error::Error) -> Error {
+    Error::Storage { path: path.to_string(), source }
 }
 
 fn parse_record(record: &csv::StringRecord) -> Result<ReadEntry> {

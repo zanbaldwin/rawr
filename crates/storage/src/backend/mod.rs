@@ -414,7 +414,7 @@ fn map_opendal_error(e: opendal::Error, path: impl Into<String>) -> Error {
         opendal::ErrorKind::NotFound => Error::NotFound(path.into()),
         opendal::ErrorKind::PermissionDenied => Error::PermissionDenied(path.into()),
         opendal::ErrorKind::AlreadyExists => Error::AlreadyExists(path.into()),
-        _ if e.is_temporary() => Error::Network(e),
-        _ => Error::BackendError(e),
+        _ if e.is_temporary() => Error::Network(Box::new(e)),
+        _ => Error::BackendError(Box::new(e)),
     }
 }

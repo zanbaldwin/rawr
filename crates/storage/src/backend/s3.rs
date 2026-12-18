@@ -82,7 +82,7 @@ impl S3Backend {
 
         opendal::install_default();
         let operator = Operator::new(builder)
-            .map_err(Error::BackendError)?
+            .map_err(|e| Error::BackendError(Box::new(e)))?
             .layer(RetryLayer::default().with_max_times(4))
             .layer(ConcurrentLimitLayer::new(100));
 

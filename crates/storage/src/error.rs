@@ -23,13 +23,13 @@ pub enum Error {
     Io(#[source] IoError),
     /// Network-related error (S3 connections, etc.)
     #[error("the storage backend is not reachable")]
-    Network(#[source] opendal::Error),
+    Network(#[source] Box<opendal::Error>),
     /// Path contains invalid characters or escapes root
     #[error("invalid path: {0}")]
     InvalidPath(String),
     /// Backend-specific error
     #[error("the storage backend failed")]
-    BackendError(#[source] opendal::Error),
+    BackendError(#[source] Box<opendal::Error>),
     /// Path rejected by extension filter (e.g. HtmlBackend)
     #[error("filtered path: {0}")]
     FilteredPath(String),

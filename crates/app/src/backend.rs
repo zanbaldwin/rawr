@@ -5,8 +5,7 @@
 //! implementation, including the feature-gated S3 arm and the read-only
 //! wrap that keeps dry-run layered rather than per-call.
 
-use crate::error::{ErrorKind, Result};
-use exn::{OptionExt, ResultExt};
+use crate::error::{Error, Result};
 use rawr_config::Config;
 use rawr_config::models::TargetConfig;
 use rawr_storage::BackendHandle;
@@ -52,18 +51,18 @@ pub async fn backend_by_purpose(
 /// layered at construction, not scattered through call sites.
 pub async fn backend_by_name(config: &Config, name: impl AsRef<str>, read_only: bool) -> Result<BackendHandle> {
     let target_config =
-        config.targets.get(name.as_ref()).ok_or_raise(|| ErrorKind::UnknownTarget(name.as_ref().to_string()))?;
+        config.targets.get(name.as_ref()).ok_or_else(|| Error::UnknownTarget(name.as_ref().to_string()))?;
     let mut backend: BackendHandle = match target_config {
         TargetConfig::Local { directory, auto_create } => {
             let path = directory.relative();
             Arc::new(
                 LocalBackend::new(name.as_ref(), path.to_string_lossy(), *auto_create)
-                    .or_raise(|| ErrorKind::Backend(name.as_ref().to_string()))?,
+                    .map_err(|source| Error::Backend { name: name.as_ref().to_string(), source })?,
             )
         },
         #[cfg(not(feature = "s3"))]
         TargetConfig::S3 { .. } => {
-            exn::bail!(ErrorKind::UnavailableBackend {
+            return Err(Error::UnavailableBackend {
                 target: name.as_ref().to_string(),
                 feature: "s3",
             });
@@ -86,7 +85,7 @@ pub async fn backend_by_name(config: &Config, name: impl AsRef<str>, read_only: 
                 key_secret.as_ref(),
             )
             .await
-            .or_raise(|| ErrorKind::Backend(name.as_ref().to_string()))?,
+            .map_err(|source| Error::Backend { name: name.as_ref().to_string(), source })?,
         ),
     };
     if read_only {

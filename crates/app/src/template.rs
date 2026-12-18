@@ -6,8 +6,7 @@
 //! closure was written out twice in the CLI (import and export).
 
 use crate::backend::{BackendPurpose, backend_by_purpose};
-use crate::error::{ErrorKind, Result};
-use exn::ResultExt;
+use crate::error::Result;
 use rawr_compress::Compression;
 use rawr_config::Config;
 use rawr_config::models::FandomConfig;
@@ -15,7 +14,7 @@ use rawr_library::{Context as LibraryContext, PathGenerator};
 
 /// Compile a path template and attach the config-driven fandom selector.
 pub fn path_generator(template: &str, fandoms: &FandomConfig) -> Result<PathGenerator> {
-    let generator = template.parse::<PathGenerator>().or_raise(|| ErrorKind::Template)?;
+    let generator = template.parse::<PathGenerator>()?;
     let fandoms = fandoms.clone();
     Ok(generator.with_fandom_selector(move |fandom_list| {
         let names: Vec<&str> = fandom_list.iter().map(|f| f.name.as_str()).collect();

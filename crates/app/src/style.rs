@@ -5,8 +5,7 @@
 //! bundled stylesheet, anything else is read from disk (eagerly, so a
 //! bad path fails at startup rather than mid-render).
 
-use crate::error::{ErrorKind, Result};
-use exn::ResultExt;
+use crate::error::Result;
 use rawr_config::Config;
 use rawr_config::models::StyleFormat;
 use rawr_render::StyleConfig;
@@ -43,5 +42,5 @@ fn apply(config: StyleConfig, item: &str) -> Result<StyleConfig> {
     } else {
         config.with_file(item)
     }
-    .or_raise(|| ErrorKind::Style)
+    .map_err(Into::into)
 }

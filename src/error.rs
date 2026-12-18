@@ -41,7 +41,7 @@ impl From<std::io::Error> for Error {
 
 impl From<AppError> for Error {
     fn from(e: AppError) -> Self {
-        Self(miette::Report::new(ExnDiagnostic::from_frame(e.frame())))
+        Self(miette::Report::from_err(e))
     }
 }
 

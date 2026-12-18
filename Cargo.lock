@@ -2844,14 +2844,13 @@ dependencies = [
 name = "rawr-app"
 version = "0.3.1"
 dependencies = [
- "derive_more",
- "exn",
  "rawr-compress",
  "rawr-config",
  "rawr-library",
  "rawr-render",
  "rawr-storage",
  "tempfile",
+ "thiserror",
 ]
 
 [[package]]

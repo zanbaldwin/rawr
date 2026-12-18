@@ -1,5 +1,5 @@
 use crate::Compression;
-use crate::error::{Error, ErrorKind};
+use crate::error::Error;
 use std::{path::Path, str::FromStr};
 
 const BZIP2_MAGIC: [u8; 3] = [0x42, 0x5A, 0x68];
@@ -14,8 +14,8 @@ const ZSTD_MAGIC: [u8; 4] = [0x28, 0xB5, 0x2F, 0xFD];
 /// Parse a compression format from its short name (e.g., `"gz"`, `"bzip2"`).
 ///
 /// Matching is case-insensitive. Known formats that are compiled out return
-/// [`ErrorKind::DisabledFormat`]; completely unknown strings return
-/// [`ErrorKind::UnsupportedFormat`].
+/// [`Error::DisabledFormat`]; completely unknown strings return
+/// [`Error::UnsupportedFormat`].
 impl FromStr for Compression {
     type Err = Error;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
@@ -24,22 +24,22 @@ impl FromStr for Compression {
             #[cfg(feature = "brotli")]
             "br" | "brotli" => Ok(Compression::Brotli),
             #[cfg(not(feature = "brotli"))]
-            "br" | "brotli" => exn::bail!(ErrorKind::DisabledFormat(s.to_string())),
+            "br" | "brotli" => Err(Error::DisabledFormat(s.to_string())),
             "bz2" | "bzip2" => Ok(Compression::Bzip2),
             #[cfg(feature = "bzip3")]
             "bz3" | "bzip3" => Ok(Compression::Bzip3),
             #[cfg(not(feature = "bzip3"))]
-            "bz3" | "bzip3" => exn::bail!(ErrorKind::DisabledFormat(s.to_string())),
+            "bz3" | "bzip3" => Err(Error::DisabledFormat(s.to_string())),
             "gz" | "gzip" => Ok(Compression::Gzip),
             #[cfg(feature = "xz")]
             "xz" | "lzma" => Ok(Compression::Xz),
             #[cfg(not(feature = "xz"))]
-            "xz" | "lzma" => exn::bail!(ErrorKind::DisabledFormat(s.to_string())),
+            "xz" | "lzma" => Err(Error::DisabledFormat(s.to_string())),
             #[cfg(feature = "zstd")]
             "zst" | "zstd" => Ok(Compression::Zstd),
             #[cfg(not(feature = "zstd"))]
-            "zst" | "zstd" => exn::bail!(ErrorKind::DisabledFormat(s.to_string())),
-            _ => exn::bail!(ErrorKind::UnsupportedFormat(s.to_string())),
+            "zst" | "zstd" => Err(Error::DisabledFormat(s.to_string())),
+            _ => Err(Error::UnsupportedFormat(s.to_string())),
         }
     }
 }

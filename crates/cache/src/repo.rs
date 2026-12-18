@@ -1512,8 +1512,7 @@ mod tests {
 
     fn disabled_format() -> Option<&'static str> {
         ["brotli", "bzip3", "xz", "zstd"].into_iter().find(|name| {
-            name.parse::<Compression>()
-                .is_err_and(|e| matches!(&*e, rawr_compress::error::ErrorKind::DisabledFormat(_)))
+            name.parse::<Compression>().is_err_and(|e| matches!(e, rawr_compress::error::Error::DisabledFormat(_)))
         })
     }
 

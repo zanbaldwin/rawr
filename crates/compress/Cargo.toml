@@ -28,8 +28,6 @@ async-compression = { workspace = true, optional = true, features = [
 ] }
 brotli = { workspace = true, optional = true }
 bzip2 = { workspace = true }
-derive_more = { workspace = true, features = ["display", "error"] }
-exn = { workspace = true }
 flate2 = { workspace = true }
 futures = { workspace = true, optional = true, features = [
     "std",
@@ -38,6 +36,7 @@ futures = { workspace = true, optional = true, features = [
 libbzip3-sys = { workspace = true, optional = true }
 liblzma = { workspace = true, optional = true }
 rawr-asyncutils = { workspace = true, optional = true }
+thiserror = { workspace = true }
 tracing = { workspace = true }
 zstd = { workspace = true, optional = true }
 

@@ -9,7 +9,7 @@
 use crate::Compression;
 #[cfg(feature = "bzip3")]
 use crate::bzip3::{AsyncBz3Decoder, AsyncBz3Encoder};
-use crate::error::{ErrorKind, Result};
+use crate::error::{Error, Result};
 use async_compression::Level;
 #[cfg(feature = "brotli")]
 use async_compression::futures::{bufread::BrotliDecoder, write::BrotliEncoder};
@@ -19,7 +19,6 @@ use async_compression::futures::{bufread::GzipDecoder, write::GzipEncoder};
 use async_compression::futures::{bufread::XzDecoder, write::XzEncoder};
 #[cfg(feature = "zstd")]
 use async_compression::futures::{bufread::ZstdDecoder, write::ZstdEncoder};
-use exn::ResultExt;
 use futures::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use futures::io::{BufReader as AsyncBufReader, copy as async_copy};
 use rawr_asyncutils::PeekableReader as AsyncPeekableReader;
@@ -34,7 +33,7 @@ impl Compression {
     /// Automatically wraps with a buffered reader internally.
     ///
     /// Async counterpart of [`Compression::wrap_reader`]. Does not throw an
-    /// [`Encoder`](crate::error::ErrorKind::Encoder) error like it's sync
+    /// [`Encoder`](crate::error::Error::Encoder) error like it's sync
     /// counterpart because the underlying crate defers them until the
     /// first read attempt.
     pub fn async_wrap_reader<'a, R: AsyncRead + Send + Unpin + 'a>(
@@ -83,7 +82,7 @@ impl Compression {
     /// Wrap an async writer with the appropriate compression layer.
     ///
     /// Async counterpart of [`Compression::wrap_writer`].  Does not throw an
-    /// [`Encoder`](crate::error::ErrorKind::Encoder) error like it's sync
+    /// [`Encoder`](crate::error::Error::Encoder) error like it's sync
     /// counterpart because the underlying crate defers them until the
     /// first write attempt.
     ///
@@ -124,8 +123,8 @@ impl Compression {
         // Also, the crate only accepts buffered ones, so you don't have a choice.
         let reader = AsyncBufReader::new(reader);
         let mut writer = self.async_wrap_writer(writer);
-        let bytes = async_copy(reader, &mut writer).await.or_raise(|| ErrorKind::Io)?;
-        writer.close().await.or_raise(|| ErrorKind::Io)?;
+        let bytes = async_copy(reader, &mut writer).await.map_err(Error::Io)?;
+        writer.close().await.map_err(Error::Io)?;
         Ok(bytes)
     }
 
@@ -139,8 +138,8 @@ impl Compression {
         W: AsyncWrite + Send + Unpin,
     {
         let reader = self.async_wrap_reader(reader);
-        let bytes = async_copy(reader, writer).await.or_raise(|| ErrorKind::Io)?;
-        writer.close().await.or_raise(|| ErrorKind::Io)?;
+        let bytes = async_copy(reader, writer).await.map_err(Error::Io)?;
+        writer.close().await.map_err(Error::Io)?;
         Ok(bytes)
     }
 }

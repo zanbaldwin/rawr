@@ -19,7 +19,7 @@ impl FileRow {
     pub(crate) fn has_disabled_compression(&self) -> bool {
         self.compression
             .parse::<Compression>()
-            .is_err_and(|e| matches!(&*e, rawr_compress::error::ErrorKind::DisabledFormat(_)))
+            .is_err_and(|e| matches!(e, rawr_compress::error::Error::DisabledFormat(_)))
     }
 }
 impl TryFrom<&File> for FileRow {

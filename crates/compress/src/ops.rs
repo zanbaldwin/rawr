@@ -3,11 +3,10 @@
 use crate::Compression;
 #[cfg(feature = "bzip3")]
 use crate::bzip3::{Bz3Decoder, Bz3Encoder, DEFAULT_BLOCK_SIZE as BZIP3_BLOCK_SIZE};
-use crate::error::{ErrorKind, Result};
+use crate::error::{Error, Result};
 #[cfg(feature = "brotli")]
 use brotli::{CompressorWriter as BrotliEncoder, Decompressor as BrotliDecoder};
 use bzip2::{Compression as BzCompression, read::BzDecoder, write::BzEncoder};
-use exn::ResultExt;
 use flate2::{Compression as GzCompression, read::GzDecoder, write::GzEncoder};
 #[cfg(feature = "xz")]
 use liblzma::{read::XzDecoder, write::XzEncoder};
@@ -94,43 +93,43 @@ impl Compression {
             Compression::Brotli => {
                 let mut encoder =
                     BrotliEncoder::new(&mut *output, BROTLI_BUFFER_SIZE, BROTLI_LEVEL, BROTLI_LG_WINDOW_SIZE);
-                encoder.write_all(input).or_raise(|| ErrorKind::Io)?;
+                encoder.write_all(input).map_err(Error::Io)?;
                 // Brotli doesn't have some sort of finish/flush method?!
                 drop(encoder);
                 output.len()
             },
             Compression::Bzip2 => {
                 let mut encoder = BzEncoder::new(&mut *output, BZIP2_LEVEL);
-                encoder.write_all(input).or_raise(|| ErrorKind::Io)?;
-                encoder.finish().or_raise(|| ErrorKind::Io)?;
+                encoder.write_all(input).map_err(Error::Io)?;
+                encoder.finish().map_err(Error::Io)?;
                 output.len()
             },
             #[cfg(feature = "bzip3")]
             Compression::Bzip3 => {
-                let mut encoder = Bz3Encoder::new(&mut *output, BZIP3_BLOCK_SIZE).or_raise(|| ErrorKind::Encoder)?;
-                encoder.write_all(input).or_raise(|| ErrorKind::Io)?;
-                encoder.finish().or_raise(|| ErrorKind::Io)?;
+                let mut encoder = Bz3Encoder::new(&mut *output, BZIP3_BLOCK_SIZE).map_err(Error::Encoder)?;
+                encoder.write_all(input).map_err(Error::Io)?;
+                encoder.finish().map_err(Error::Io)?;
                 drop(encoder);
                 output.len()
             },
             Compression::Gzip => {
                 let mut encoder = GzEncoder::new(&mut *output, GZIP_LEVEL);
-                encoder.write_all(input).or_raise(|| ErrorKind::Io)?;
-                encoder.finish().or_raise(|| ErrorKind::Io)?;
+                encoder.write_all(input).map_err(Error::Io)?;
+                encoder.finish().map_err(Error::Io)?;
                 output.len()
             },
             #[cfg(feature = "xz")]
             Compression::Xz => {
                 let mut encoder = XzEncoder::new(&mut *output, XZ_LEVEL);
-                encoder.write_all(input).or_raise(|| ErrorKind::Io)?;
-                encoder.finish().or_raise(|| ErrorKind::Io)?;
+                encoder.write_all(input).map_err(Error::Io)?;
+                encoder.finish().map_err(Error::Io)?;
                 output.len()
             },
             #[cfg(feature = "zstd")]
             Compression::Zstd => {
-                let mut encoder = ZstdEncoder::new(&mut *output, ZSTD_LEVEL).or_raise(|| ErrorKind::Encoder)?;
-                encoder.write_all(input).or_raise(|| ErrorKind::Io)?;
-                encoder.finish().or_raise(|| ErrorKind::Io)?;
+                let mut encoder = ZstdEncoder::new(&mut *output, ZSTD_LEVEL).map_err(Error::Encoder)?;
+                encoder.write_all(input).map_err(Error::Io)?;
+                encoder.finish().map_err(Error::Io)?;
                 output.len()
             },
         };
@@ -140,7 +139,7 @@ impl Compression {
 
     /// Decompress `input` into the provided `output` buffer, returning bytes written.
     ///
-    /// Returns [`ErrorKind::InvalidData`] if the input is corrupt or not in the
+    /// Returns [`Error::InvalidData`] if the input is corrupt or not in the
     /// expected format.
     #[instrument(skip(input, output), fields(
         format = %self,
@@ -161,30 +160,30 @@ impl Compression {
             #[cfg(feature = "brotli")]
             Compression::Brotli => {
                 let mut decoder = BrotliDecoder::new(input, BROTLI_BUFFER_SIZE);
-                decoder.read_to_end(output).or_raise(|| ErrorKind::InvalidData)?
+                decoder.read_to_end(output).map_err(Error::InvalidData)?
             },
             Compression::Bzip2 => {
                 let mut decoder = BzDecoder::new(input);
-                decoder.read_to_end(output).or_raise(|| ErrorKind::InvalidData)?
+                decoder.read_to_end(output).map_err(Error::InvalidData)?
             },
             #[cfg(feature = "bzip3")]
             Compression::Bzip3 => {
-                let mut decoder = Bz3Decoder::new(input).or_raise(|| ErrorKind::InvalidData)?;
-                decoder.read_to_end(output).or_raise(|| ErrorKind::InvalidData)?
+                let mut decoder = Bz3Decoder::new(input).map_err(Error::InvalidData)?;
+                decoder.read_to_end(output).map_err(Error::InvalidData)?
             },
             Compression::Gzip => {
                 let mut decoder = GzDecoder::new(input);
-                decoder.read_to_end(output).or_raise(|| ErrorKind::InvalidData)?
+                decoder.read_to_end(output).map_err(Error::InvalidData)?
             },
             #[cfg(feature = "xz")]
             Compression::Xz => {
                 let mut decoder = XzDecoder::new(input);
-                decoder.read_to_end(output).or_raise(|| ErrorKind::InvalidData)?
+                decoder.read_to_end(output).map_err(Error::InvalidData)?
             },
             #[cfg(feature = "zstd")]
             Compression::Zstd => {
-                let mut decoder = ZstdDecoder::new(input).or_raise(|| ErrorKind::Encoder)?;
-                decoder.read_to_end(output).or_raise(|| ErrorKind::InvalidData)?
+                let mut decoder = ZstdDecoder::new(input).map_err(Error::Decoder)?;
+                decoder.read_to_end(output).map_err(Error::InvalidData)?
             },
         };
         tracing::Span::current().record("output_size", size);
@@ -216,12 +215,12 @@ impl Compression {
             Compression::Brotli => Box::new(BrotliDecoder::new(reader, BROTLI_BUFFER_SIZE)),
             Compression::Bzip2 => Box::new(BzDecoder::new(reader)),
             #[cfg(feature = "bzip3")]
-            Compression::Bzip3 => Box::new(Bz3Decoder::new(reader).or_raise(|| ErrorKind::InvalidData)?),
+            Compression::Bzip3 => Box::new(Bz3Decoder::new(reader).map_err(Error::InvalidData)?),
             Compression::Gzip => Box::new(GzDecoder::new(reader)),
             #[cfg(feature = "xz")]
             Compression::Xz => Box::new(XzDecoder::new(reader)),
             #[cfg(feature = "zstd")]
-            Compression::Zstd => Box::new(ZstdDecoder::new(reader).or_raise(|| ErrorKind::Encoder)?),
+            Compression::Zstd => Box::new(ZstdDecoder::new(reader).map_err(Error::Decoder)?),
         })
     }
 
@@ -249,14 +248,12 @@ impl Compression {
             },
             Compression::Bzip2 => Box::new(BzEncoder::new(writer, BZIP2_LEVEL)),
             #[cfg(feature = "bzip3")]
-            Compression::Bzip3 => Box::new(Bz3Encoder::new(writer, BZIP3_BLOCK_SIZE).or_raise(|| ErrorKind::Encoder)?),
+            Compression::Bzip3 => Box::new(Bz3Encoder::new(writer, BZIP3_BLOCK_SIZE).map_err(Error::Encoder)?),
             Compression::Gzip => Box::new(GzEncoder::new(writer, GZIP_LEVEL)),
             #[cfg(feature = "xz")]
             Compression::Xz => Box::new(XzEncoder::new(writer, XZ_LEVEL)),
             #[cfg(feature = "zstd")]
-            Compression::Zstd => {
-                Box::new(ZstdEncoder::new(writer, ZSTD_LEVEL).or_raise(|| ErrorKind::Encoder)?.auto_finish())
-            },
+            Compression::Zstd => Box::new(ZstdEncoder::new(writer, ZSTD_LEVEL).map_err(Error::Encoder)?.auto_finish()),
         })
     }
 
@@ -278,8 +275,8 @@ impl Compression {
     /// ```
     pub fn compress_stream<R: Read, W: Write>(&self, reader: &mut R, writer: &mut W) -> Result<u64> {
         let mut writer = self.wrap_writer(writer)?;
-        let result = std::io::copy(reader, &mut writer).or_raise(|| ErrorKind::Io);
-        writer.flush().or_raise(|| ErrorKind::Io)?;
+        let result = std::io::copy(reader, &mut writer).map_err(Error::Io);
+        writer.flush().map_err(Error::Io)?;
         result
     }
 
@@ -305,8 +302,8 @@ impl Compression {
     /// ```
     pub fn decompress_stream<R: Read, W: Write>(&self, reader: &mut R, writer: &mut W) -> Result<u64> {
         let mut reader = self.wrap_reader(reader)?;
-        let result = std::io::copy(&mut reader, writer).or_raise(|| ErrorKind::Io);
-        writer.flush().or_raise(|| ErrorKind::Io)?;
+        let result = std::io::copy(&mut reader, writer).map_err(Error::Io);
+        writer.flush().map_err(Error::Io)?;
         result
     }
 }

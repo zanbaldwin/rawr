@@ -70,7 +70,7 @@ impl From<StorageError> for Error {
 
 impl From<CompressError> for Error {
     fn from(e: CompressError) -> Self {
-        Self(miette::Report::new(ExnDiagnostic::from_frame(e.frame())))
+        Self(miette::Report::from_err(e))
     }
 }
 impl From<OutputError> for Error {

@@ -4,8 +4,7 @@
 //! ([`Read::take`], [`Cursor`], [`Chain`]) for the peek-decide-stream pattern.
 
 use crate::Compression;
-use crate::error::{ErrorKind, Result};
-use exn::ResultExt;
+use crate::error::{Error, Result};
 use std::io::{Chain, Cursor, Read, Write};
 
 /// A resumable [`Read`]er for peek-decide-stream workflows.
@@ -36,7 +35,7 @@ impl<R: Read> PeekableReader<R> {
             return Ok(&self.buffer[..limit]);
         }
         let needed = (limit - self.buffer.len()) as u64;
-        (&mut self.decoder).take(needed).read_to_end(&mut self.buffer).or_raise(|| ErrorKind::InvalidData)?;
+        (&mut self.decoder).take(needed).read_to_end(&mut self.buffer).map_err(Error::InvalidData)?;
         Ok(&self.buffer[..self.buffer.len().min(limit)])
     }
 
@@ -53,14 +52,14 @@ impl<R: Read> PeekableReader<R> {
 
     /// Read all remaining data and return the complete buffer.
     pub fn into_bytes(mut self) -> Result<Vec<u8>> {
-        self.decoder.read_to_end(&mut self.buffer).or_raise(|| ErrorKind::InvalidData)?;
+        self.decoder.read_to_end(&mut self.buffer).map_err(Error::InvalidData)?;
         Ok(self.buffer)
     }
 
     /// Stream all data (buffered plus unbuffered) into the specified
     /// writer. Works well with [`Compression::wrap_writer`].
     pub fn copy_into<W: Write>(self, writer: &mut W) -> Result<u64> {
-        std::io::copy(&mut self.into_reader(), writer).or_raise(|| ErrorKind::Io)
+        std::io::copy(&mut self.into_reader(), writer).map_err(Error::Io)
     }
 }
 

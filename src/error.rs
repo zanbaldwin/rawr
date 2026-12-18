@@ -46,7 +46,7 @@ impl From<AppError> for Error {
 
 impl From<ConfigError> for Error {
     fn from(e: ConfigError) -> Self {
-        Self(miette::Report::new(ExnDiagnostic::from_frame(e.frame())))
+        Self(miette::Report::from_err(e))
     }
 }
 

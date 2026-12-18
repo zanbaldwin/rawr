@@ -2938,14 +2938,13 @@ dependencies = [
 name = "rawr-config"
 version = "0.3.1"
 dependencies = [
- "derive_more",
  "directories",
- "exn",
  "figment",
  "rawr-compress",
  "rstest",
  "serde",
  "tempfile",
+ "thiserror",
  "tracing",
 ]
 

@@ -8,7 +8,7 @@
 
 use crate::APP_NAME;
 use crate::auto::Configurator as Autoconfigurator;
-use crate::error::{ConstraintViolation, ErrorKind, Result};
+use crate::error::{ConstraintViolation, Error, Result};
 use crate::models::Config;
 use crate::validation::Validator;
 use directories::ProjectDirs;
@@ -66,7 +66,7 @@ pub trait Loader {
     ///
     /// Returns the validated [`Config`] alongside any non-fatal
     /// [`ConstraintViolation`] warnings. Fatal violations cause an
-    /// [`ErrorKind::Validation`] error instead.
+    /// [`Error::Validation`] error instead.
     fn load<P: AsRef<Path>>(explicit: impl Into<Option<P>>) -> Result<(PathBuf, Config, Vec<ConstraintViolation>)>;
 }
 impl Loader for Config {
@@ -88,11 +88,11 @@ impl Loader for Config {
             });
         let path = match result {
             Some((path, _)) if !path.extension().is_some_and(|e| VALID_EXTENSIONS.iter().any(|&ext| e == ext)) => {
-                exn::bail!(ErrorKind::NotFound { path })
+                return Err(Error::NotFound { path });
             },
             Some((path, _)) if path.exists() => path,
-            Some((path, source)) if source.is_required() => exn::bail!(ErrorKind::NotFound { path }),
-            _ => exn::bail!(ErrorKind::NoConfigDiscovered),
+            Some((path, source)) if source.is_required() => return Err(Error::NotFound { path }),
+            _ => return Err(Error::NoConfigDiscovered),
         };
 
         // Load config from file, and merge overrides from environment variables.
@@ -112,11 +112,11 @@ impl Loader for Config {
         // `RelativePathBuf` depend on the tag -> metadata chain to resolve relative paths.
         let defaults = Autoconfigurator::from(&figment);
         let autoconfigured = figment.join(defaults);
-        let hydrated: Config = autoconfigured.extract().map_err(|e| exn::Exn::from(ErrorKind::Figment(Box::new(e))))?;
+        let hydrated: Config = autoconfigured.extract().map_err(|e| Error::Figment(Box::new(e)))?;
 
         let (errors, warnings) = hydrated.validate().into_iter().partition::<Vec<_>, _>(|v| v.is_fatal());
         if !errors.is_empty() {
-            exn::bail!(ErrorKind::Validation { errors });
+            return Err(Error::Validation { errors });
         }
         Ok((path, hydrated, warnings))
     }

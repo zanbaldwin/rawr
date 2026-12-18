@@ -8,12 +8,11 @@ license.workspace = true
 version.workspace = true
 
 [dependencies]
-derive_more = { workspace = true, features = ["display", "error"] }
 directories = { workspace = true }
-exn = { workspace = true }
 figment = { workspace = true, features = ["yaml", "toml", "json", "env"] }
 serde = { workspace = true, features = ["derive"] }
 rawr-compress = { workspace = true }
+thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
